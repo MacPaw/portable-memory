@@ -200,7 +200,7 @@ Vendors **may** add kinds; unknown kinds round-trip verbatim.
   derived assertion ties back to the episodes that justify it. Required for the
   Evidence Pack (§7). *Typed* provenance — how a claim came to be (asserted / observed /
   inferred / merged / imported), who asserted it, and merge lineage — is accepted for
-  format 1.2 in [RFC-0003](rfcs/0003-provenance-typing.md) (2026-12-02; normative once
+  format `1.2.0` in [RFC-0003](rfcs/0003-provenance-typing.md) (normative once
   implemented in both SDKs).
 
 ### Embeddings & engine-agnostic representation
