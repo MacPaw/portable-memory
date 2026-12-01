@@ -200,6 +200,9 @@ def _map_one(
         vault_refs=[],
         # Only chat-shaped roles map to a speaker; a bare "role" like "system" does not.
         speaker=role if role in ("user", "assistant") else None,
+        # RFC-0003 §4: mem0 memories are LLM-extracted, hence `inferred`.
+        claim_class="inferred",
+        asserted_by="agent:mem0",
     )
 
 

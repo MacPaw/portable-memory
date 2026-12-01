@@ -383,6 +383,10 @@ def _episode(e: _Entry, source: str | None, now: datetime) -> PortableEpisode:
         expiration_date=None,
         vault_refs=[],
         speaker=None,
+        # RFC-0003 §4: pasted memory-transfer text is `imported`, asserted by the assistant
+        # that produced the export.
+        claim_class="imported",
+        asserted_by=f"agent:{source}" if source else None,
     )
 
 

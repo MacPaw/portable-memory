@@ -37,6 +37,7 @@ from .interop import (
     native_keys,
 )
 from .records import (
+    ClaimClass,
     MemImportReport,
     PortableCategory,
     PortableChunk,
@@ -77,7 +78,7 @@ __all__ = [
     "sha256_hex", "sha256_hex_str", "embedding_cache_key",
     "KNOWN_EPISODE_KEYS", "extract_episode_ext", "merge_episode_ext",
     "extract_ext", "merge_ext", "ext_key", "native_keys",
-    "PortableEpisode", "PortableEntity", "PortableEdge", "PortableFact", "PortableFactLink",
+    "ClaimClass", "PortableEpisode", "PortableEntity", "PortableEdge", "PortableFact", "PortableFactLink",
     "PortableEpisodeLink", "PortableResource", "PortableChunk", "PortableCore",
     "PortableProcedure", "PortableContext", "PortableCommunity", "PortableCategory",
     "PortablePreference", "PortableSecretRef", "MemImportReport",

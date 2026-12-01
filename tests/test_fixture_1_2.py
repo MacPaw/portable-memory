@@ -76,6 +76,12 @@ def test_fixture_imports_with_ext_on_every_kind_and_reexports_byte_identically(t
     assert next(iter(store.export_ext("factLink"))) == sha256_hex(to_line(link).encode()) == ext_key(link, to_line(link))
     assert next(iter(store.export_ext("preference"))) == sha256_hex(b'{"key":"theme","value":"dark"}')
     assert set(store.export_ext("entity")) == {"ent_alice"}
+    # RFC-0003 provenance rides as native fields on every kind that has it.
+    assert all(e.claim_class == "imported" and e.asserted_by == "agent:chatgpt" for e in store.episodes.values())
+    assert (store.entities["ent_alice"].claim_class, store.entities["ent_alice"].asserted_by) == ("asserted", "user:alice@example.com")
+    assert store.entities["ent_macpaw"].claim_class is None
+    assert store.edges["edge_alice_macpaw"].asserted_by == "model:example-llm@2026-01"
+    assert (store.facts["fact_2"].claim_class, store.facts["fact_2"].merged_from) == ("merged", ["fact_0a", "fact_0b"])
 
     m = BundleExporter().export(store, tmp_path / "re.mem")
     for name in ITEM_FILES + ["CHECKSUMS"]:

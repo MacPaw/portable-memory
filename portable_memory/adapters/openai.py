@@ -180,6 +180,10 @@ def _episode_from_message(message: dict, conv_id: str | None, conv_title: str | 
         expiration_date=None,
         vault_refs=[],
         speaker=role if role in _MEMORY_ROLES else None,
+        # RFC-0003 §4: a conversation turn is `observed`; the export never names the account,
+        # so the person is the opaque `user:owner`, the assistant `agent:chatgpt`.
+        claim_class="observed",
+        asserted_by="user:owner" if role == "user" else "agent:chatgpt" if role == "assistant" else "system:chatgpt",
     )
 
 
@@ -205,6 +209,8 @@ def _episode_from_memory(item: Any) -> PortableEpisode | None:
         metadata=meta, context_id=None, categories=[], importance=0.5, confidence=0.7,
         lifecycle_state="HOT", extraction_state="done", last_accessed=None,
         access_count=0, pinned=False, expiration_date=None, vault_refs=[], speaker=None,
+        # RFC-0003 §4: a saved memory is the assistant's own note about the person.
+        claim_class="asserted", asserted_by="agent:chatgpt",
     )
 
 

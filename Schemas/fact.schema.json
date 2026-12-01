@@ -4,25 +4,129 @@
   "title": "Portable Memory fact",
   "description": "items/fact.jsonl — a derived subject–predicate–object triple. Bi-temporal (supersede, never overwrite) with a non-destructive prune marker; ties back to the episode that justifies it.",
   "type": "object",
-  "required": ["id", "episodeID", "subject", "predicate", "object", "text", "tValidFrom", "confidence", "importance", "createdAt"],
+  "required": [
+    "id",
+    "episodeID",
+    "subject",
+    "predicate",
+    "object",
+    "text",
+    "tValidFrom",
+    "confidence",
+    "importance",
+    "createdAt"
+  ],
   "properties": {
-    "id": { "type": "string", "description": "globally unique, stable, kind-prefixed (e.g. fact_…)" },
-    "episodeID": { "type": "string", "description": "provenance: the episode this fact was extracted from" },
-    "subject": { "type": "string" },
-    "predicate": { "type": "string" },
-    "object": { "type": "string" },
-    "text": { "type": "string" },
-    "eventTime": { "type": ["string", "null"], "format": "date-time" },
-    "tValidFrom": { "type": "string", "format": "date-time" },
-    "tValidTo": { "type": ["string", "null"], "format": "date-time", "description": "null = currently valid" },
-    "supersededBy": { "type": ["string", "null"] },
-    "confidence": { "type": "number" },
-    "importance": { "type": "number" },
-    "speaker": { "type": ["string", "null"] },
-    "reconciledAt": { "type": ["string", "null"], "format": "date-time" },
-    "lastReinforcedAt": { "type": ["string", "null"], "format": "date-time" },
-    "prunedAt": { "type": ["string", "null"], "format": "date-time", "description": "non-destructive prune marker" },
-    "createdAt": { "type": "string", "format": "date-time" }
+    "id": {
+      "type": "string",
+      "description": "globally unique, stable, kind-prefixed (e.g. fact_…)"
+    },
+    "episodeID": {
+      "type": "string",
+      "description": "provenance: the episode this fact was extracted from"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "predicate": {
+      "type": "string"
+    },
+    "object": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "eventTime": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "tValidFrom": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tValidTo": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "null = currently valid"
+    },
+    "supersededBy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "confidence": {
+      "type": "number"
+    },
+    "importance": {
+      "type": "number"
+    },
+    "speaker": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reconciledAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "lastReinforcedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "prunedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "non-destructive prune marker"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "claimClass": {
+      "$ref": "#/$defs/claimClass"
+    },
+    "assertedBy": {
+      "$ref": "#/$defs/principal"
+    },
+    "mergedFrom": {
+      "$ref": "#/$defs/mergedFrom"
+    }
   },
-  "additionalProperties": true
+  "additionalProperties": true,
+  "$defs": {
+    "claimClass": {
+      "type": "string",
+      "description": "How the record came to be (RFC-0003 §3.1). Documented values: asserted, observed, inferred, merged, imported. Open: receivers preserve values they do not know."
+    },
+    "principal": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*:.+$",
+      "description": "One principal in <type>:<id> form (RFC-0001): user:, group:, channel:, space:, agent:, org:, model:<name>@<version>, system:. Opaque to the format."
+    },
+    "mergedFrom": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Ids of the records consolidated into this one (RFC-0003 §3.3); used with claimClass merged."
+    }
+  }
 }

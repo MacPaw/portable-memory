@@ -109,6 +109,9 @@ def _map_file(path: str, content: str) -> PortableEpisode | None:
         expiration_date=None,
         vault_refs=[],
         speaker=None,
+        # RFC-0003 §4: a memory file is the agent's own note.
+        claim_class="asserted",
+        asserted_by="agent:claude",
     )
 
 

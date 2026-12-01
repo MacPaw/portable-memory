@@ -19,7 +19,7 @@ FIXED = datetime.fromtimestamp(1_700_000_000, tz=timezone.utc)   # 2023-11-14T22
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = (ROOT / "Conformance" / "fixtures" / "transfer" / "sample-export.txt").read_text(encoding="utf-8")
 #: sha256 of the CHECKSUMS file of the transfer-fixture bundle — identical in the Swift suite.
-PARITY_DIGEST = "1f7f0cdce93ef223537e6106b4713af03ff725e5ec07ab984cc805f719d6e401"
+PARITY_DIGEST = "be44b49f145a94b934dab2283f569f0cb9559da3de25d53bfe3962b0cac75f42"  # transfer episodes carry claimClass/assertedBy since RFC-0003
 
 
 def utc(*a):
