@@ -30,6 +30,10 @@ __all__ = ["OpenAIAdapter", "parse_episodes"]
 
 # Roles that carry user-facing memory. System prompts and tool plumbing are skipped.
 _MEMORY_ROLES = {"user", "assistant"}
+# RFC-0003 §4: the export never names the account, so the person is the opaque `user:owner`
+# and the assistant is `agent:chatgpt`; any other author (tool, system) is the platform itself.
+_PRINCIPAL_BY_ROLE = {"user": "user:owner", "assistant": "agent:chatgpt"}
+_PRINCIPAL_DEFAULT = "system:chatgpt"
 
 
 class OpenAIAdapter:
@@ -180,10 +184,9 @@ def _episode_from_message(message: dict, conv_id: str | None, conv_title: str | 
         expiration_date=None,
         vault_refs=[],
         speaker=role if role in _MEMORY_ROLES else None,
-        # RFC-0003 §4: a conversation turn is `observed`; the export never names the account,
-        # so the person is the opaque `user:owner`, the assistant `agent:chatgpt`.
+        # RFC-0003 §4: a conversation turn is `observed`; who stands behind it follows the author role.
         claim_class="observed",
-        asserted_by="user:owner" if role == "user" else "agent:chatgpt" if role == "assistant" else "system:chatgpt",
+        asserted_by=_PRINCIPAL_BY_ROLE.get(role, _PRINCIPAL_DEFAULT),
     )
 
 
