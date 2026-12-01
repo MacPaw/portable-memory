@@ -45,7 +45,7 @@ class ScopedStore(InMemoryStore):
 def test_manifest_carries_format_1_1_fields(tmp_path):
     out = tmp_path / "b.mem"
     m = BundleExporter().export(_store(), out)
-    assert m.format == "1.1.0" == MemFormat.VERSION
+    assert m.format == "1.2.0" == MemFormat.VERSION
     assert m.spec_url == MemFormat.SPEC_URL
     # coverage = earliest/latest eventTime: undated entries take `now`; the latest dated entry is [2026-03-01].
     assert m.coverage.from_ == FIXED and m.coverage.to == utc(2026, 3, 1)
@@ -54,7 +54,7 @@ def test_manifest_carries_format_1_1_fields(tmp_path):
     assert m.bundle_digest == sha256_hex(checksums) == PARITY_DIGEST
 
     on_disk = json.loads((out / "manifest.json").read_bytes())
-    assert on_disk["format"] == "1.1.0" and on_disk["specURL"] == MemFormat.SPEC_URL
+    assert on_disk["format"] == "1.2.0" and on_disk["specURL"] == MemFormat.SPEC_URL
     assert on_disk["coverage"] == {"from": "2023-11-14T22:13:20Z", "to": "2026-03-01T00:00:00Z"}
     assert "scopes" not in on_disk                            # absent optional fields are omitted, never null
     assert on_disk["bundleDigest"] == m.bundle_digest

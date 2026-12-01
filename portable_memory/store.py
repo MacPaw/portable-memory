@@ -10,8 +10,8 @@ on the package side of the seam and is NOT the host's concern:
     * tombstone-first import ordering, so a stale row in the same bundle can never
       resurrect deleted content (spec §5);
     * ``--since`` incremental filtering; and
-    * the ``ext`` foreign-field carrier for episodes and generic ``passthrough`` streams
-      for kinds this SDK does not model natively (spec §8).
+    * the ``ext`` foreign-field carrier for every record kind (RFC-0002) and generic
+      ``passthrough`` streams for kinds this SDK does not model natively (spec §10).
 
 Everything *store-shaped* lives on the host's side: mapping the vendor's own tables to
 and from the portable DTOs, and re-deriving host-local artifacts (full-text indexes,
@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .format import MemFormat
+from .format import MemFormat, MemKind
 from .records import (
     PortableCategory,
     PortableChunk,
@@ -97,6 +97,19 @@ class PortableMemoryStore:
         stores on an episode that have no place in :class:`PortableEpisode` ride along as
         an opaque JSON object keyed by episode id, and are merged back verbatim on
         import (spec §8). Default: nothing to carry."""
+        return {}
+
+    def export_ext(self, kind: str) -> dict[str, str]:
+        """Record key → foreign-field JSON for every record of ``kind`` that carries
+        fields the portable DTO does not model (RFC-0002). The key is the record ``id``,
+        or for the id-less kinds (``factLink``, ``episodeLink``, ``preference``,
+        ``category``) the SHA-256 of the record's canonical native line — see
+        :func:`portable_memory.interop.ext_key`. The exporter merges each value back onto
+        the native JSON without overriding native keys. Default: episodes delegate to
+        :meth:`export_episode_ext` (the 1.0 seam adopters already implement); every other
+        kind carries nothing."""
+        if kind == MemKind.EPISODE.value:
+            return self.export_episode_ext()
         return {}
 
     def export_entities(self) -> list[PortableEntity]:
@@ -187,6 +200,13 @@ class PortableMemoryStore:
         """Upsert an episode. ``ext`` is the foreign-field JSON captured by
         :meth:`export_episode_ext`, to be merged back onto the host's row verbatim; it is
         ``None`` when the bundle carried no extras for this episode."""
+
+    def import_ext(self, kind: str, key: str, ext: str) -> None:
+        """Persist the foreign-field JSON ``ext`` of the ``kind`` record identified by
+        ``key`` (RFC-0002; the same key :meth:`export_ext` returns). Called after the
+        record's own ``import_*`` writer, and only when the line carried foreign fields.
+        Episodes are not routed here: they receive ``ext`` through :meth:`import_episode`.
+        Default: drop — the store then is not L1-lossless for that kind."""
 
     def import_entity(self, e: PortableEntity) -> None:
         pass

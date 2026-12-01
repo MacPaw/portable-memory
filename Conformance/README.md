@@ -7,7 +7,7 @@ How to claim a Portable Memory conformance level, and how to check a bundle.
 | Level | Requirement | How to demonstrate |
 |---|---|---|
 | **L0** | Read / Export | `BundleValidator().validate(bundle=...)` returns `ok` on your exported bundle. |
-| **L1** | Import / Merge | Export → import into a fresh store reproduces counts/content; a second import is a no-op (idempotent). |
+| **L1** | Import / Merge | Export → import into a fresh store reproduces counts/content; a second import is a no-op (idempotent); foreign fields on every kind round-trip verbatim (format 1.2). |
 | **L2** | **Deletion propagation** (badge) | Delete an item, then prove it is unreachable via **every** route your engine supports + a tombstone was written (the probe below). |
 | **L3** | Governed | Full audit trail + Evidence Pack export + signed tombstones. |
 
@@ -69,6 +69,14 @@ scoped `context` records exercise the `scopes` union. Both SDKs validate it — 
 the digest the other SDK wrote — import it, and re-export byte-identical streams and
 `CHECKSUMS`. `fixtures/sample.mem/` stays at format 1.0 as the backward-compatibility
 fixture. Regenerate with `fixtures/generate_sample_1_1.py`.
+
+`fixtures/sample-1.2.mem/` is the **format 1.2** bundle (RFC-0002): the 1.1 content plus an
+episode, a context, two entities, an edge, two facts, a fact link, an episode link, two
+preferences and a category, most carrying **foreign fields** — nested objects, floats and
+strings — so `ext` carriage is exercised on every kind, the id-less ones keyed by the SHA-256
+of their canonical native line. Both SDKs validate it, import it keeping every sidecar, and
+re-export byte-identical streams and `CHECKSUMS`; the manifest declares `ext:all-kinds`.
+
 
 ## Vectors
 

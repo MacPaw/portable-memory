@@ -25,7 +25,7 @@ from .format import (
     MemManifest,
 )
 from .hashing import sha256_hex
-from .interop import merge_episode_ext
+from .interop import ext_key, merge_ext
 from .signing import PortableSigning, PortableSigningKey
 from .store import PortableMemoryStore, StoreInfo
 
@@ -77,24 +77,20 @@ class BundleExporter:
             return not incremental or cutoff is None or ts >= cutoff
 
         # ── Bulky, append-mostly kinds: since delta-filtered. Episodes merge `ext`. ──
-        ext_map = store.export_episode_ext()
+        ext_map = store.export_ext(MemKind.EPISODE.value)
         episodes = [e for e in store.export_episodes() if keep(e.ingestion_time)]
         counts[MemKind.EPISODE.value] = self._write_episodes(
             episodes, ext_map, "items/episode.jsonl", root, files
         )
 
         facts = [f for f in store.export_facts() if keep(f.created_at)]
-        counts[MemKind.FACT.value] = self._write_jsonl(facts, "items/fact.jsonl", root, files)
+        counts[MemKind.FACT.value] = self._write_records(store, facts, "fact", root, files)
 
         fact_links = [l for l in store.export_fact_links() if keep(l.created_at)]
-        counts[MemKind.FACT_LINK.value] = self._write_jsonl(
-            fact_links, "items/factLink.jsonl", root, files
-        )
+        counts[MemKind.FACT_LINK.value] = self._write_records(store, fact_links, "factLink", root, files)
 
         resources = [r for r in store.export_resources() if keep(r.created)]
-        counts[MemKind.RESOURCE.value] = self._write_jsonl(
-            resources, "items/resource.jsonl", root, files
-        )
+        counts[MemKind.RESOURCE.value] = self._write_records(store, resources, "resource", root, files)
 
         # Chunks have no own cursor; in incremental mode emit only those whose parent
         # resource is in the delta, so a newly-ingested resource's chunks travel with it.
@@ -105,43 +101,23 @@ class BundleExporter:
             if incremental
             else all_chunks
         )
-        counts[MemKind.CHUNK.value] = self._write_jsonl(chunks, "items/chunk.jsonl", root, files)
+        counts[MemKind.CHUNK.value] = self._write_records(store, chunks, "chunk", root, files)
 
         # ── Structural / graph / profile kinds: ALWAYS emitted in full (even incremental).
         #    Small, no reliable change cursor; skipping them would orphan edges/facts that
         #    reference a new entity, drop links/profile, or miss a supersession that mutates
         #    an OLD edge. Full emission + idempotent merge-by-id keeps imports complete. ──
-        counts[MemKind.ENTITY.value] = self._write_jsonl(
-            store.export_entities(), "items/entity.jsonl", root, files
-        )
-        counts[MemKind.EDGE.value] = self._write_jsonl(
-            store.export_edges(), "items/edge.jsonl", root, files
-        )
-        counts[MemKind.EPISODE_LINK.value] = self._write_jsonl(
-            store.export_episode_links(), "items/episodeLink.jsonl", root, files
-        )
-        counts[MemKind.CORE.value] = self._write_jsonl(
-            store.export_core_blocks(), "items/core.jsonl", root, files
-        )
-        counts[MemKind.PROCEDURE.value] = self._write_jsonl(
-            store.export_procedures(), "items/procedure.jsonl", root, files
-        )
+        counts[MemKind.ENTITY.value] = self._write_records(store, store.export_entities(), "entity", root, files)
+        counts[MemKind.EDGE.value] = self._write_records(store, store.export_edges(), "edge", root, files)
+        counts[MemKind.EPISODE_LINK.value] = self._write_records(store, store.export_episode_links(), "episodeLink", root, files)
+        counts[MemKind.CORE.value] = self._write_records(store, store.export_core_blocks(), "core", root, files)
+        counts[MemKind.PROCEDURE.value] = self._write_records(store, store.export_procedures(), "procedure", root, files)
         contexts = store.export_contexts()
-        counts[MemKind.CONTEXT.value] = self._write_jsonl(
-            contexts, "items/context.jsonl", root, files
-        )
-        counts[MemKind.COMMUNITY.value] = self._write_jsonl(
-            store.export_communities(), "items/community.jsonl", root, files
-        )
-        counts[MemKind.CATEGORY.value] = self._write_jsonl(
-            store.export_categories(), "items/category.jsonl", root, files
-        )
-        counts[MemKind.PREFERENCE.value] = self._write_jsonl(
-            store.export_preferences(), "items/preference.jsonl", root, files
-        )
-        counts[MemKind.SECRET_REF.value] = self._write_jsonl(
-            store.export_secret_refs(), "items/secretRef.jsonl", root, files
-        )
+        counts[MemKind.CONTEXT.value] = self._write_records(store, contexts, "context", root, files)
+        counts[MemKind.COMMUNITY.value] = self._write_records(store, store.export_communities(), "community", root, files)
+        counts[MemKind.CATEGORY.value] = self._write_records(store, store.export_categories(), "category", root, files)
+        counts[MemKind.PREFERENCE.value] = self._write_records(store, store.export_preferences(), "preference", root, files)
+        counts[MemKind.SECRET_REF.value] = self._write_records(store, store.export_secret_refs(), "secretRef", root, files)
 
         # ── Unknown-kind passthrough — re-emit foreign record kinds verbatim (§10). ──
         known_kinds = {k.value for k in MemKind}
@@ -175,6 +151,7 @@ class BundleExporter:
             "redaction",
             "evidence-pack",
             "ext",
+            "ext:all-kinds",
             "passthrough",
         ]
         if signing_key is not None:
@@ -330,12 +307,39 @@ class BundleExporter:
             native = to_line(e).encode("utf-8")
             # Merge any foreign (`ext`) fields back onto the native JSON without overriding
             # native keys; byte-identical to Swift's Interop.mergeEpisodeExt.
-            merged = merge_episode_ext(native, ext_map.get(e.id))
+            merged = merge_ext(native, ext_map.get(e.id))
             lines.append(merged.decode("utf-8"))
         data = ("\n".join(lines) + "\n").encode("utf-8")
         self._write_bytes(data, rel_path, root)
         files.append(MemFileEntry(path=rel_path, sha256=sha256_hex(data), bytes=len(data)))
         return len(episodes)
+
+    def _write_records(
+        self,
+        store: PortableMemoryStore,
+        rows: list,
+        kind: str,
+        root: str,
+        files: list[MemFileEntry],
+    ) -> int:
+        """Write a native kind's stream, merging each record's foreign fields (``ext``,
+        RFC-0002) back onto its canonical native line. Rows are ordered by their native
+        line bytes — deterministic regardless of host order, independent of the foreign
+        payload, and byte-identical to the Swift SDK's ``writeRecords``."""
+        if not rows:
+            return 0
+        ext_map = store.export_ext(kind)
+        pairs: list[tuple[str, str]] = []
+        for row in rows:
+            native = to_line(row)
+            merged = merge_ext(native.encode("utf-8"), ext_map.get(ext_key(row, native)))
+            pairs.append((native, merged.decode("utf-8")))
+        lines = [merged for _, merged in sorted(pairs, key=lambda pair: pair[0])]
+        data = ("\n".join(lines) + "\n").encode("utf-8")
+        rel_path = f"items/{kind}.jsonl"
+        self._write_bytes(data, rel_path, root)
+        files.append(MemFileEntry(path=rel_path, sha256=sha256_hex(data), bytes=len(data)))
+        return len(rows)
 
     def _write_jsonl(
         self, rows: list, rel_path: str, root: str, files: list[MemFileEntry]

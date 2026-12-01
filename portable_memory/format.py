@@ -16,8 +16,10 @@ from enum import Enum
 class MemFormat:
     #: Semantic version of the on-disk format. Importers negotiate by this + capabilities.
     #: 1.1.0 added the optional manifest fields ``specURL``, ``coverage``, ``scopes`` and
-    #: ``bundleDigest``; 1.0 bundles remain valid (same major).
-    VERSION = "1.1.0"
+    #: ``bundleDigest``. 1.2.0 generalizes the ``ext`` foreign-field carrier to every record
+    #: kind (RFC-0002) and declares it with the ``ext:all-kinds`` capability. 1.0 and 1.1
+    #: bundles remain valid (same major).
+    VERSION = "1.2.0"
     #: Where the specification this bundle follows lives (``manifest.specURL``).
     SPEC_URL = "https://github.com/MacPaw/portable-memory/blob/main/Spec/portable-memory-spec.md"
     #: Conventional bundle directory suffix.
