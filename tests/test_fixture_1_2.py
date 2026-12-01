@@ -58,7 +58,7 @@ def test_fixture_file_hashes_match_manifest():
 
 def test_every_kind_carries_its_foreign_fields_on_the_wire():
     for kind, ext in EXPECTED_EXT.items():
-        rows = [json.loads(l) for l in (FIXTURE / "items" / f"{kind}.jsonl").read_text().splitlines()]
+        rows = [json.loads(l) for l in (FIXTURE / "items" / f"{kind}.jsonl").read_text(encoding="utf-8").splitlines()]
         carrying = [r for r in rows if all(r.get(k) == v for k, v in ext.items())]
         assert len(carrying) == 1, kind
 

@@ -116,7 +116,7 @@ def test_rows_are_ordered_by_native_line_not_by_merged_line(tmp_path):
     # the exporter ordered by merged bytes. It must not: the order is the native order.
     store.import_ext("entity", "ent_first", '{"aaa":1}')
     BundleExporter().export(store, tmp_path / "o.mem")
-    lines = (tmp_path / "o.mem" / "items" / "entity.jsonl").read_text().splitlines()
+    lines = (tmp_path / "o.mem" / "items" / "entity.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lines[0])["id"] == "ent_second" and json.loads(lines[1])["id"] == "ent_first"
     assert lines[1].startswith('{"aaa":1,"aliases":["n"]')
 
@@ -168,6 +168,6 @@ def test_episode_only_store_keeps_working_and_drops_other_kinds_ext_silently(tmp
     re = tmp_path / "re.mem"
     m = BundleExporter().export(legacy, re)
     assert (re / "items" / "episode.jsonl").read_bytes() == (out / "items" / "episode.jsonl").read_bytes()
-    entity_lines = (re / "items" / "entity.jsonl").read_text().splitlines()
+    entity_lines = (re / "items" / "entity.jsonl").read_text(encoding="utf-8").splitlines()
     assert all("x-crm" not in line for line in entity_lines)   # documented: not L1-lossless for that kind
     assert "ext:all-kinds" in m.capabilities                     # the SDK's claim; the host decides what it keeps

@@ -63,11 +63,11 @@ def test_unknown_claim_class_values_are_preserved():
 @pytest.mark.parametrize("kind", ["episode", "fact", "edge", "entity"])
 def test_schemas_declare_the_fields_and_validate_a_fixture_line(kind):
     jsonschema = pytest.importorskip("jsonschema")
-    schema = json.loads((ROOT / "Schemas" / f"{kind}.schema.json").read_text())
+    schema = json.loads((ROOT / "Schemas" / f"{kind}.schema.json").read_text(encoding="utf-8"))
     assert PROVENANCE_KEYS <= schema["properties"].keys()
     assert {"claimClass", "principal", "mergedFrom"} <= schema["$defs"].keys()
     validator = jsonschema.Draft202012Validator(schema)
-    lines = (ROOT / "Conformance" / "fixtures" / "sample-1.2.mem" / "items" / f"{kind}.jsonl").read_text().splitlines()
+    lines = (ROOT / "Conformance" / "fixtures" / "sample-1.2.mem" / "items" / f"{kind}.jsonl").read_text(encoding="utf-8").splitlines()
     rows = [json.loads(l) for l in lines]
     assert any(PROVENANCE_KEYS & r.keys() for r in rows), kind
     for r in rows:
