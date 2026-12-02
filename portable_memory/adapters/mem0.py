@@ -22,14 +22,28 @@ that a host then imports. There is no host, store, or I/O here.
 from __future__ import annotations
 
 import json
+import os
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Protocol, runtime_checkable
 
-from .._codec import canonical_json, parse_timestamp
-from ..records import ClaimClass, PortableEpisode
+from .._codec import canonical_json, format_timestamp, parse_timestamp
+from ..importer import BundleImporter
+from ..inmemory import InMemoryStore
+from ..records import ClaimClass, PortableEpisode, PortableFact
 
-__all__ = ["Mem0Adapter", "parse_episodes"]
+if TYPE_CHECKING:  # pragma: no cover
+    from ..store import PortableMemoryStore
+
+__all__ = [
+    "Mem0Adapter",
+    "Mem0ClientProtocol",
+    "Mem0PushReport",
+    "Mem0Writer",
+    "load_mem0_client",
+    "parse_episodes",
+]
 
 
 class Mem0Adapter:
@@ -248,3 +262,202 @@ def _stringify(v: Any) -> str:
 #: Module-level alias so callers can ``from portable_memory.adapters.mem0 import
 #: parse_episodes`` without going through the class.
 parse_episodes = Mem0Adapter.parse_episodes
+
+
+@runtime_checkable
+class Mem0ClientProtocol(Protocol):
+    """Minimal surface shared by ``mem0.Memory`` (OSS) and ``mem0.MemoryClient`` (platform)."""
+
+    def add(self, messages: Any, **kwargs: Any) -> Any: ...
+
+    def get_all(self, **kwargs: Any) -> Any: ...
+
+
+@dataclass
+class Mem0PushReport:
+    """Counts returned by :class:`Mem0Writer`."""
+
+    added_episodes: int = 0
+    added_facts: int = 0
+    skipped_idempotent: int = 0
+    skipped_empty: int = 0
+
+
+def load_mem0_client(*, api_key: str | None = None) -> Mem0ClientProtocol:
+    """Lazily import ``mem0`` (optional ``[mem0]`` extra) and construct a client."""
+    try:
+        import mem0
+    except ImportError as exc:  # pragma: no cover - exercised when [mem0] extra is absent
+        raise ImportError(
+            "Pushing to mem0 requires the 'mem0ai' package. "
+            "Install it with: pip install portable-memory[mem0]"
+        ) from exc
+    if api_key:
+        return mem0.MemoryClient(api_key=api_key)
+    return mem0.Memory()
+
+
+class _BundlePushStore(InMemoryStore):
+    """InMemoryStore that also collects ``PortableFact`` rows during bundle import."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.facts: dict[str, PortableFact] = {}
+
+    def import_fact(self, f: PortableFact) -> None:
+        self.facts[f.id] = f
+
+    def export_facts(self) -> list[PortableFact]:
+        return [self.facts[k] for k in sorted(self.facts)]
+
+
+def _extract_existing_ids(raw: Any) -> set[str]:
+    """Collect portable/mem0 ids already present in a ``get_all()`` response."""
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, dict):
+        items = (
+            _as_object_list(raw.get("results"))
+            or _as_object_list(raw.get("memories"))
+            or _as_object_list(raw.get("data"))
+        )
+    else:
+        items = []
+
+    seen: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        meta = item.get("metadata")
+        if isinstance(meta, dict):
+            pid = _opt_str(meta.get("portable_id"))
+            if pid:
+                seen.add(pid)
+        mid = _opt_str(item.get("id"))
+        if mid:
+            seen.add(mid)
+    return seen
+
+
+def _scope_kwargs(
+    user_id: str | None,
+    agent_id: str | None,
+    run_id: str | None = None,
+) -> dict[str, str]:
+    kwargs: dict[str, str] = {}
+    if user_id:
+        kwargs["user_id"] = user_id
+    if agent_id:
+        kwargs["agent_id"] = agent_id
+    if run_id:
+        kwargs["run_id"] = run_id
+    return kwargs
+
+
+class Mem0Writer:
+    """Write episodes (and optionally facts) from a ``.mem`` bundle or store into mem0.
+
+    Always passes ``infer=False`` so records move verbatim without LLM re-extraction, and
+    stamps ``portable_id`` plus provenance fields into ``metadata`` for idempotent re-runs
+    and clean round-trips back through :class:`Mem0Adapter`.
+    """
+
+    @staticmethod
+    def write_bundle(
+        bundle_dir: str | os.PathLike[str],
+        client: Mem0ClientProtocol,
+        *,
+        user_id: str | None = None,
+        agent_id: str | None = None,
+        include_facts: bool = False,
+    ) -> Mem0PushReport:
+        """Import a ``.mem`` bundle directory and push its records to ``client``."""
+        store = _BundlePushStore()
+        BundleImporter().import_bundle(store, bundle_dir, reembed=False)
+        return Mem0Writer.write_store(
+            store,
+            client,
+            user_id=user_id,
+            agent_id=agent_id,
+            include_facts=include_facts,
+        )
+
+    @staticmethod
+    def write_store(
+        store: PortableMemoryStore,
+        client: Mem0ClientProtocol,
+        *,
+        user_id: str | None = None,
+        agent_id: str | None = None,
+        include_facts: bool = False,
+    ) -> Mem0PushReport:
+        """Push records from a :class:`PortableMemoryStore` into ``client``."""
+        report = Mem0PushReport()
+        seen_ids = _extract_existing_ids(client.get_all(**_scope_kwargs(user_id, agent_id)))
+
+        for ep in store.export_episodes():
+            if not ep.details or not ep.details.strip():
+                report.skipped_empty += 1
+                continue
+            if ep.id in seen_ids:
+                report.skipped_idempotent += 1
+                continue
+
+            meta = dict(ep.metadata)
+            meta["portable_id"] = ep.id
+            meta["eventTime"] = format_timestamp(ep.event_time)
+            meta["sourceType"] = ep.source_type
+            if ep.claim_class is not None:
+                meta["claimClass"] = (
+                    ep.claim_class.value
+                    if isinstance(ep.claim_class, ClaimClass)
+                    else str(ep.claim_class)
+                )
+            if ep.asserted_by is not None:
+                meta["assertedBy"] = ep.asserted_by
+
+            eff_user = user_id or _opt_str(ep.metadata.get("mem0_user_id")) or (
+                ep.actors[0] if ep.actors else None
+            )
+            eff_agent = agent_id or _opt_str(ep.metadata.get("mem0_agent_id"))
+            eff_run = _opt_str(ep.metadata.get("mem0_run_id")) or ep.context_id
+
+            client.add(
+                ep.details,
+                metadata=meta,
+                infer=False,
+                **_scope_kwargs(eff_user, eff_agent, eff_run),
+            )
+            seen_ids.add(ep.id)
+            report.added_episodes += 1
+
+        if include_facts:
+            for fact in store.export_facts():
+                text = f"{fact.subject} {fact.predicate} {fact.obj}".strip()
+                if not text:
+                    report.skipped_empty += 1
+                    continue
+                if fact.id in seen_ids:
+                    report.skipped_idempotent += 1
+                    continue
+
+                fmeta: dict[str, str] = {
+                    "portable_id": fact.id,
+                    "recordKind": "fact",
+                    "validFrom": format_timestamp(fact.t_valid_from),
+                }
+                if fact.claim_class is not None:
+                    fmeta["claimClass"] = str(fact.claim_class)
+                if fact.asserted_by is not None:
+                    fmeta["assertedBy"] = fact.asserted_by
+
+                client.add(
+                    text,
+                    metadata=fmeta,
+                    infer=False,
+                    **_scope_kwargs(user_id, agent_id),
+                )
+                seen_ids.add(fact.id)
+                report.added_facts += 1
+
+        return report
