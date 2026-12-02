@@ -6,6 +6,13 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-02
+
+Format **1.2.0**: foreign fields ride along on every record kind, and every claim can say how
+it came to be and who stands behind it — RFC-0002 and RFC-0003, accepted on 2026-12-02 — in
+both reference SDKs, with a shared `sample-1.2.mem` fixture. Every 1.0 and 1.1 bundle remains
+valid. RFC-0001 (scopes & visibility) stays Draft, targeted at format 1.3.
+
 ### Specification
 
 - **RFC-0002** *`ext` for all kinds* (#13) and **RFC-0003** *Provenance typing* (#14) are
@@ -47,6 +54,9 @@ independent of the on-disk **format** version (`format` in the manifest).
   preferences and a category, most carrying foreign fields (nested objects, floats, strings),
   plus typed provenance on the graph (an `asserted` entity, `inferred` edge and fact, a `merged`
   fact with `mergedFrom`). Both SDKs validate, import, and re-export it byte-identically.
+- **Governance** — `MAINTAINERS.md`, a maintainer-addition process in `GOVERNANCE.md`, and a
+  DCO check on every pull request; `ADOPTERS.md` and `IMPLEMENTATIONS.md` list users,
+  published evaluations and implementations with public references.
 - **Homebrew** — `brew install macpaw/taps/portable-memory` installs the `mem` command from
   [MacPaw's Homebrew tap](https://github.com/MacPaw/homebrew-taps); the formula tracks PyPI
   releases (bump step in `RELEASING.md`).
@@ -173,7 +183,8 @@ to match the Swift SDK's release of the same day.
 - **Untrusted-input hardening** — path-traversal + symlink-escape rejection, unlisted-file
   rejection, and a per-file size bound (`MemLimits`).
 
-[Unreleased]: https://github.com/MacPaw/portable-memory/compare/0.3.0...HEAD
+[Unreleased]: https://github.com/MacPaw/portable-memory/compare/0.4.0...HEAD
+[0.4.0]: https://github.com/MacPaw/portable-memory/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/MacPaw/portable-memory/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/MacPaw/portable-memory/compare/0.1.2...0.2.0
 [0.1.2]: https://github.com/MacPaw/portable-memory/compare/0.1.1...0.1.2
