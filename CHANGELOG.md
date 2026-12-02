@@ -6,6 +6,12 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ## [Unreleased]
 
+### Changed
+
+- **`RELEASING.md`** — the same-day Homebrew route (`brew bump-formula-pr` cannot see a PyPI upload
+  younger than a day; finish the bump it leaves in the tap checkout by hand), `gh release create` as the
+  command-line path, and release notes with absolute links.
+
 ## [0.4.0] - 2026-12-02
 
 Format **1.2.0**: foreign fields ride along on every record kind, and every claim can say how
