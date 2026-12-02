@@ -6,12 +6,13 @@ re-exports byte-identical streams. ``sample-1.1.mem`` and ``sample.mem`` stay at
 formats as backward-compatibility fixtures."""
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
 from portable_memory import BundleExporter, BundleImporter, BundleValidator, MemFormat, ext_key, sha256_hex
 from portable_memory._codec import to_line
+
+from _generators import load_generator
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "Conformance" / "fixtures" / "sample-1.2.mem"
@@ -32,10 +33,7 @@ EXPECTED_EXT = {
 
 
 def _generator():
-    spec = importlib.util.spec_from_file_location("gen12", ROOT / "Conformance" / "fixtures" / "generate_sample_1_2.py")
-    gen = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gen)
-    return gen
+    return load_generator("generate_sample_1_2.py")
 
 
 def test_fixture_validates_and_declares_format_1_2():

@@ -6,13 +6,14 @@ them, and re-exports byte-identical streams. ``sample.mem`` stays at format 1.0 
 backward-compatibility fixture."""
 from __future__ import annotations
 
-import importlib.util
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 from portable_memory import BundleExporter, BundleImporter, BundleValidator, MemFormat, PortableContext, sha256_hex
 from portable_memory.inmemory import InMemoryStore
+
+from _generators import load_generator
 
 FIXED = datetime.fromtimestamp(1_700_000_000, tz=timezone.utc)
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,9 +72,7 @@ def test_fixture_imports_and_reexports_byte_identically(tmp_path):
 
 def test_fixture_matches_its_generator(tmp_path):
     """Guards against fixture drift: rebuilding the generator's store reproduces the bytes."""
-    spec = importlib.util.spec_from_file_location("gen11", ROOT / "Conformance" / "fixtures" / "generate_sample_1_1.py")
-    gen = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gen)
+    gen = load_generator("generate_sample_1_1.py")
     m = BundleExporter().export(gen.build_store(), tmp_path / "g.mem")
     for name in ("items/episode.jsonl", "items/context.jsonl", "CHECKSUMS"):
         assert (tmp_path / "g.mem" / name).read_bytes() == (FIXTURE / name).read_bytes(), name

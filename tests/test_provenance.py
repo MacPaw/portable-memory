@@ -4,7 +4,6 @@ Native optional fields on episode, fact, edge and entity; the adapter mapping of
 schema coverage; and the round trip through the reference exporter and importer."""
 from __future__ import annotations
 
-import importlib.util
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +23,8 @@ from portable_memory import (
 from portable_memory._codec import from_wire, to_line
 from portable_memory.adapters import ClaudeAdapter, Mem0Adapter, OpenAIAdapter
 from portable_memory.adapters.transfer import TransferTextAdapter
+
+from _generators import load_generator
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = datetime.fromtimestamp(1_700_000_000, tz=timezone.utc)
@@ -121,8 +122,7 @@ def test_adapters_carry_the_source_evidence_time_not_the_import_time():
 # ── round trip ───────────────────────────────────────────────────────────────────────
 
 def test_provenance_survives_export_import_on_every_kind(tmp_path):
-    spec = importlib.util.spec_from_file_location("gen12", ROOT / "Conformance" / "fixtures" / "generate_sample_1_2.py")
-    gen = importlib.util.module_from_spec(spec); spec.loader.exec_module(gen)
+    gen = load_generator("generate_sample_1_2.py")
     src = gen.build_store()
     out = tmp_path / "p.mem"
     BundleExporter().export(src, out)

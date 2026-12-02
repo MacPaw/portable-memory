@@ -5,7 +5,6 @@ sidecar key for id-less kinds, the exporter's ordering rule, and the fallback be
 a store that never opted in."""
 from __future__ import annotations
 
-import importlib.util
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,15 +32,14 @@ from portable_memory._codec import to_line
 from portable_memory.inmemory import InMemoryStore
 from portable_memory.tombstone import TombstoneOp
 
+from _generators import load_generator
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXED = datetime.fromtimestamp(1_700_000_000, tz=timezone.utc)
 
 
 def _generator():
-    spec = importlib.util.spec_from_file_location("gen12", ROOT / "Conformance" / "fixtures" / "generate_sample_1_2.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_generator("generate_sample_1_2.py")
 
 
 def _entity(eid: str, aliases: list[str]) -> PortableEntity:
