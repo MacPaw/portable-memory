@@ -113,3 +113,33 @@ def test_inspect_shows_format_1_1_fields_and_validate_catches_digest_tamper(tmp_
         fh.write(b"0" * 64 + b"  items/evil.jsonl\n")
     assert main(["validate", str(out)]) == 1
     assert "bundleDigest mismatch" in capsys.readouterr().err
+
+
+def test_push_to_mem0_and_missing_dependency(tmp_path, capsys, monkeypatch):
+    import sys
+    import types
+    from test_mem0_writer import FakeMem0Client
+
+    src = tmp_path / "e.txt"
+    src.write_text("[2026-01-01] - ships open formats\n", encoding="utf-8")
+    bundle = tmp_path / "out.mem"
+    assert main(["paste", str(src), "--out", str(bundle)]) == 0
+    capsys.readouterr()
+
+    fake_client = FakeMem0Client()
+    fake_mem0 = types.SimpleNamespace(Memory=lambda: fake_client, MemoryClient=lambda api_key: fake_client)
+    monkeypatch.setitem(sys.modules, "mem0", fake_mem0)
+
+    assert main(["push", "--to", "mem0", str(bundle), "--user-id", "u1"]) == 0
+    out = capsys.readouterr().out
+    assert "1 episodes added (0 skipped)" in out
+    assert fake_client.calls[0]["infer"] is False
+
+    # Re-running pushes 0 and reports 1 skipped.
+    assert main(["push", "--to", "mem0", str(bundle), "--user-id", "u1"]) == 0
+    assert "0 episodes added (1 skipped)" in capsys.readouterr().out
+
+    # Missing optional mem0ai surfaces cleanly with exit code 2.
+    monkeypatch.setitem(sys.modules, "mem0", None)
+    assert main(["push", "--to", "mem0", str(bundle)]) == 2
+    assert "portable-memory[mem0]" in capsys.readouterr().err

@@ -16,10 +16,20 @@ adapter exposes ``parse_episodes(...)`` (input shape varies by source) returning
 from __future__ import annotations
 
 from .claude import ClaudeAdapter
-from .mem0 import Mem0Adapter
+from .mem0 import Mem0Adapter, Mem0ClientProtocol, Mem0PushReport, Mem0Writer
 from .mem0 import parse_episodes  # back-compat: the bare name is the original mem0 adapter
 from .omp import OMPAdapter
 from .openai import OpenAIAdapter
 from .transfer import TransferTextAdapter
 
-__all__ = ["TransferTextAdapter", "Mem0Adapter", "OpenAIAdapter", "ClaudeAdapter", "OMPAdapter", "parse_episodes"]
+__all__ = [
+    "TransferTextAdapter",
+    "Mem0Adapter",
+    "Mem0ClientProtocol",
+    "Mem0PushReport",
+    "Mem0Writer",
+    "OpenAIAdapter",
+    "ClaudeAdapter",
+    "OMPAdapter",
+    "parse_episodes",
+]

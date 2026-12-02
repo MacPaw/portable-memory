@@ -29,7 +29,7 @@ mem inspect  my-memory.mem          # what's inside
 mem render   my-memory.mem --fence  # paste-ready text for Claude's or Gemini's memory import
 ```
 
-Same text in, **byte-identical** bundle out — in Python *and* Swift ([`Conformance/fixtures/transfer/`](Conformance/fixtures/transfer) is the proof). Paste the same export twice and it merges instead of duplicating (ids are content-derived). Also: `mem ingest --from openai conversations.json` (the ChatGPT data export), `--from claude ~/.claude/memory` (memory files), `--from mem0 memories.json`.
+Same text in, **byte-identical** bundle out — in Python *and* Swift ([`Conformance/fixtures/transfer/`](Conformance/fixtures/transfer) is the proof). Paste the same export twice and it merges instead of duplicating (ids are content-derived). Also: `mem ingest --from openai conversations.json` (the ChatGPT data export), `--from claude ~/.claude/memory` (memory files), `--from mem0 memories.json`, and `mem push --to mem0 my-memory.mem` (with `pip install "portable-memory[mem0]"`).
 
 > **This is the Python reference SDK.** The format itself is language-neutral (see [`Spec/`](Spec) + [`Schemas/`](Schemas)). Its sibling, the **Swift** reference SDK, lives at **[github.com/MacPaw/portable-memory-swift](https://github.com/MacPaw/portable-memory-swift)** — both implementations write byte-identical bundles and share the exact same on-disk format, spec, schemas, and conformance fixture.
 
@@ -147,11 +147,11 @@ This is the guarantee the whole standard rests on. A `delete` (or `redact`, for 
 
 The format is a superset container that absorbs other providers' memory without loss:
 
-| `.mem` | mem0 | OpenAI / ChatGPT | Anthropic / Claude | Letta |
+| `.mem` | mem0 (ingest & push) | OpenAI / ChatGPT | Anthropic / Claude | Letta |
 |---|---|---|---|---|
-| `episode` | a memory | a saved memory / turn | a memory-tool entry | archival/recall message |
+| `episode` | a memory (`Mem0Adapter` ↔ `Mem0Writer`) | a saved memory / turn | a memory-tool entry | archival/recall message |
 | `core` | — | profile | persona/project notes | core memory block |
-| `entity` / `edge` / `fact` | graph relations | derive on import | derive on import | — |
+| `entity` / `edge` / `fact` | graph relations (`include_facts=True` push) | derive on import | derive on import | — |
 
 What a source doesn't model rides in via `ext` (fields) and passthrough (kinds); new adapters map what's modeled and preserve the rest. Full mapping in the spec §10.
 
