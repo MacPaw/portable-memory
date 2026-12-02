@@ -49,7 +49,7 @@ from typing import Iterable
 
 from .._codec import format_timestamp
 from ..hashing import sha256_hex_str
-from ..records import PortableEpisode
+from ..records import ClaimClass, PortableEpisode
 
 __all__ = ["TransferTextAdapter", "parse_episodes", "render_text"]
 
@@ -385,7 +385,7 @@ def _episode(e: _Entry, source: str | None, now: datetime) -> PortableEpisode:
         speaker=None,
         # RFC-0003 §4: pasted memory-transfer text is `imported`, asserted by the assistant
         # that produced the export.
-        claim_class="imported",
+        claim_class=ClaimClass.IMPORTED,
         asserted_by=f"agent:{source}" if source else None,
     )
 

@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .._codec import format_timestamp
-from ..records import PortableEpisode
+from ..records import ClaimClass, PortableEpisode
 
 __all__ = ["OpenAIAdapter", "parse_episodes"]
 
@@ -185,7 +185,7 @@ def _episode_from_message(message: dict, conv_id: str | None, conv_title: str | 
         vault_refs=[],
         speaker=role if role in _MEMORY_ROLES else None,
         # RFC-0003 §4: a conversation turn is `observed`; who stands behind it follows the author role.
-        claim_class="observed",
+        claim_class=ClaimClass.OBSERVED,
         asserted_by=_PRINCIPAL_BY_ROLE.get(role, _PRINCIPAL_DEFAULT),
     )
 
@@ -213,7 +213,7 @@ def _episode_from_memory(item: Any) -> PortableEpisode | None:
         lifecycle_state="HOT", extraction_state="done", last_accessed=None,
         access_count=0, pinned=False, expiration_date=None, vault_refs=[], speaker=None,
         # RFC-0003 §4: a saved memory is the assistant's own note about the person.
-        claim_class="asserted", asserted_by="agent:chatgpt",
+        claim_class=ClaimClass.ASSERTED, asserted_by="agent:chatgpt",
     )
 
 
