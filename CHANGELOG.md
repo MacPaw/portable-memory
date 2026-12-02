@@ -36,7 +36,7 @@ independent of the on-disk **format** version (`format` in the manifest).
 - **Typed provenance — `claimClass`, `assertedBy`, `mergedFrom`** ([RFC-0003](Spec/rfcs/0003-provenance-typing.md),
   #14) as optional native fields on `episode`, `fact`, `edge` and `entity` (`PortableEpisode`,
   `PortableEntity`, `PortableEdge`, `PortableFact`; documented values in `ClaimClass`), with
-  `$defs/claimClass`, `$defs/principal` and `$defs/mergedFrom` in the four schemas. Adapters set
+  `$defs/claimClass`, `$defs/principal` and `$defs/mergedFrom` (unique ids) in the four schemas. Adapters set
   the RFC-0003 §4 pair: transfer text `imported` / `agent:<source>`, ChatGPT turns `observed` /
   `user:owner` or `agent:chatgpt`, ChatGPT saved memories and Claude memory files `asserted` /
   `agent:chatgpt` or `agent:claude`, mem0 `inferred` / `agent:mem0`. **Parity bytes changed:**

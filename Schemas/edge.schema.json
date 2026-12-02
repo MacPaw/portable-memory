@@ -4,88 +4,26 @@
   "title": "Portable Memory edge",
   "description": "items/edge.jsonl — a bi-temporal relation. Updates supersede, never overwrite: keep both rows, set tValidTo on the old one.",
   "type": "object",
-  "required": [
-    "id",
-    "srcEntityID",
-    "dstEntityID",
-    "edgeType",
-    "tValidFrom",
-    "ingestionTime",
-    "confidence",
-    "evidenceEpisodeIDs"
-  ],
+  "required": ["id", "srcEntityID", "dstEntityID", "edgeType", "tValidFrom", "ingestionTime", "confidence", "evidenceEpisodeIDs"],
   "properties": {
-    "id": {
-      "type": "string"
-    },
-    "srcEntityID": {
-      "type": "string"
-    },
-    "dstEntityID": {
-      "type": "string"
-    },
-    "edgeType": {
-      "type": "string"
-    },
-    "tValidFrom": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "tValidTo": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "format": "date-time",
-      "description": "null = currently valid"
-    },
-    "ingestionTime": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "confidence": {
-      "type": "number"
-    },
-    "evidenceEpisodeIDs": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "provenance: episodes that justify this edge"
-    },
-    "supersededBy": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "claimClass": {
-      "$ref": "#/$defs/claimClass"
-    },
-    "assertedBy": {
-      "$ref": "#/$defs/principal"
-    },
-    "mergedFrom": {
-      "$ref": "#/$defs/mergedFrom"
-    }
+    "id": { "type": "string" },
+    "srcEntityID": { "type": "string" },
+    "dstEntityID": { "type": "string" },
+    "edgeType": { "type": "string" },
+    "tValidFrom": { "type": "string", "format": "date-time" },
+    "tValidTo": { "type": ["string", "null"], "format": "date-time", "description": "null = currently valid" },
+    "ingestionTime": { "type": "string", "format": "date-time" },
+    "confidence": { "type": "number" },
+    "evidenceEpisodeIDs": { "type": "array", "items": { "type": "string" }, "description": "provenance: episodes that justify this edge" },
+    "supersededBy": { "type": ["string", "null"] },
+    "claimClass": { "$ref": "#/$defs/claimClass" },
+    "assertedBy": { "$ref": "#/$defs/principal" },
+    "mergedFrom": { "$ref": "#/$defs/mergedFrom" }
   },
   "additionalProperties": true,
   "$defs": {
-    "claimClass": {
-      "type": "string",
-      "description": "How the record came to be (RFC-0003 §3.1). Documented values: asserted, observed, inferred, merged, imported. Open: receivers preserve values they do not know."
-    },
-    "principal": {
-      "type": "string",
-      "pattern": "^[A-Za-z][A-Za-z0-9_-]*:.+$",
-      "description": "One principal in <type>:<id> form (RFC-0001): user:, group:, channel:, space:, agent:, org:, model:<name>@<version>, system:. Opaque to the format."
-    },
-    "mergedFrom": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "description": "Ids of the records consolidated into this one (RFC-0003 §3.3); used with claimClass merged."
-    }
+    "claimClass": { "type": "string", "description": "How the record came to be (RFC-0003 §3.1). Documented values: asserted, observed, inferred, merged, imported. Open: receivers preserve values they do not know." },
+    "principal": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*:.+$", "description": "One principal in <type>:<id> form (RFC-0001): user:, group:, channel:, space:, agent:, org:, model:<name>@<version>, system:. Opaque to the format." },
+    "mergedFrom": { "type": "array", "items": { "type": "string" }, "uniqueItems": true, "description": "Ids of the records consolidated into this one (RFC-0003 §3.3); used with claimClass merged." }
   }
 }
