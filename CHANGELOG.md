@@ -6,6 +6,14 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ## [Unreleased]
 
+### Added
+
+- **mem0 writer & `mem push --to mem0`** (`portable_memory.adapters.Mem0Writer`): writes
+  episodes (and optionally `PortableFact` records via `include_facts=True`) from a `.mem`
+  bundle or `PortableMemoryStore` into an OSS `mem0.Memory` or platform `mem0.MemoryClient`
+  with `infer=False`, idempotent `portable_id` deduplication, format 1.2 provenance metadata
+  (`claimClass`, `assertedBy`), and optional lazy `[mem0]` extra (`mem0ai`). (#30)
+
 ### Changed
 
 - **`RELEASING.md`** — the same-day Homebrew route (`brew bump-formula-pr` cannot see a PyPI upload
