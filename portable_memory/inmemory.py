@@ -23,12 +23,14 @@ __all__ = ["InMemoryStore"]
 
 
 class InMemoryStore(PortableMemoryStore):
-    """Episodes, entities, edges, tombstones and passthrough streams — all in memory."""
+    """Episodes, entities, edges, tombstones, passthrough streams and the foreign-field
+    sidecar (``ext``) of every kind — all in memory."""
 
     def __init__(self, generator: str | None = None) -> None:
         self.generator = generator or f"portable-memory/{__version__}"
         self.episodes: dict[str, PortableEpisode] = {}
         self.episode_ext: dict[str, str] = {}
+        self.ext: dict[str, dict[str, str]] = {}  # kind → record key → foreign-field JSON
         self.entities: dict[str, PortableEntity] = {}
         self.edges: dict[str, PortableEdge] = {}
         self.tombstones: list[Tombstone] = []
@@ -45,6 +47,11 @@ class InMemoryStore(PortableMemoryStore):
 
     def export_episode_ext(self) -> dict[str, str]:
         return dict(self.episode_ext)
+
+    def export_ext(self, kind: str) -> dict[str, str]:
+        if kind == "episode":
+            return dict(self.episode_ext)
+        return dict(self.ext.get(kind, {}))
 
     def export_entities(self) -> list[PortableEntity]:
         return [self.entities[k] for k in sorted(self.entities)]
@@ -70,6 +77,8 @@ class InMemoryStore(PortableMemoryStore):
         # the id so a later merge can never resurrect it (spec §5).
         self.episodes.pop(t.target_id, None)
         self.episode_ext.pop(t.target_id, None)
+        for sidecar in self.ext.values():
+            sidecar.pop(t.target_id, None)
         self.entities.pop(t.target_id, None)
         self.edges.pop(t.target_id, None)
         self.tombstoned_ids.add(t.target_id)
@@ -81,6 +90,9 @@ class InMemoryStore(PortableMemoryStore):
             self.episode_ext.pop(e.id, None)
         else:
             self.episode_ext[e.id] = ext
+
+    def import_ext(self, kind: str, key: str, ext: str) -> None:
+        self.ext.setdefault(kind, {})[key] = ext
 
     def import_entity(self, e: PortableEntity) -> None:
         self.entities[e.id] = e

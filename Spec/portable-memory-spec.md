@@ -1,7 +1,7 @@
-# Portable Memory — Specification v1.1
+# Portable Memory — Specification v1.2
 
 > An open, vendor-neutral format for AI memory portability — proposed and stewarded in the open by MacPaw.
-> Status: **v1.1** (format `1.1.0`; 1.0 bundles remain valid). Reference SDKs: Swift (github.com/MacPaw/portable-memory-swift) and Python (github.com/MacPaw/portable-memory).
+> Status: **v1.2** (format `1.2.0`; 1.0 and 1.1 bundles remain valid). Reference SDKs: Swift (github.com/MacPaw/portable-memory-swift) and Python (github.com/MacPaw/portable-memory).
 > Paper: [Memory Belongs to the User: Portable Memory, an Open Standard Proposal for Cross-Vendor AI Memory](https://research.macpaw.com/publications/portable-memory) (MacPaw Research, 2026).
 
 **Goal.** Define an open, vendor-neutral format and protocol for carrying AI memory
@@ -198,9 +198,24 @@ Vendors **may** add kinds; unknown kinds round-trip verbatim.
   information loss.
 - **Provenance** — edges carry `evidenceEpisodeIDs`; facts carry `episodeID`. Every
   derived assertion ties back to the episodes that justify it. Required for the
-  Evidence Pack (§7). *Typed* provenance — how a claim came to be (asserted / observed /
-  inferred / merged / imported), who asserted it, and merge lineage — is proposed for
-  format 1.2 in [RFC-0003](rfcs/0003-provenance-typing.md).
+  Evidence Pack (§6).
+- **Typed provenance** *(format 1.2, [RFC-0003](rfcs/0003-provenance-typing.md))* —
+  `episode`, `fact`, `edge` and `entity` MAY carry three optional fields. `claimClass`
+  says how the record came to be: `asserted` (stated by a person or an authoritative
+  source), `observed` (recorded as it happened), `inferred` (derived by a model or rule),
+  `merged` (consolidated from earlier records), `imported` (brought in through an adapter,
+  class unknown at source). The set is open: receivers MUST preserve values they do not
+  know, and SHOULD read a record without `claimClass` as `imported` when it arrived through
+  an adapter. `assertedBy` names the one principal who stands behind the claim, in
+  RFC-0001's `<type>:<id>` form — `user:alice@example.com`, `agent:claude-code`,
+  `model:gpt-5@2026-06` (`model:<name>@<version>` is a SHOULD), `system:mnemos`; it is
+  opaque to the format. `mergedFrom` lists the ids a `merged` record consolidated, each at
+  most once; the merged-away records are expected to be superseded, not deleted. None of the three is
+  part of record identity (§4.1); on merge `claimClass` follows the surviving record and
+  `mergedFrom` lists are unioned. `speaker` keeps its meaning (who was talking on an
+  episode); `assertedBy` is the claimant. Adapters MUST carry the source's evidence time
+  into `eventTime` (episodes) or `tValidFrom` (facts, edges) when the source has one, and
+  SHOULD set the provenance pair per §10.
 
 ### Embeddings & engine-agnostic representation
 
@@ -248,7 +263,7 @@ source says otherwise.
   "embeddingModel": "bge-m3",
   "embeddingDim": 1024,
   "embeddingsIncluded": false,     // false ⇒ receiver re-embeds from source text
-  "capabilities": ["bitemporal", "tombstones", "redaction", "evidence-pack"],
+  "capabilities": ["bitemporal", "tombstones", "redaction", "evidence-pack", "ext", "ext:all-kinds"],
   "counts": { "episode": 128, "edge": 64, "tombstone": 3 },
   "files": [ { "path": "items/episode.jsonl", "sha256": "…", "bytes": 40213 } ],
   "bundleDigest": "…"              // sha256 of the CHECKSUMS file — one hash for the whole archive
@@ -281,6 +296,32 @@ emit them; a reader MUST accept their absence (every 1.0 bundle is a valid 1.1 b
   on-disk `CHECKSUMS` and report a mismatch as an integrity failure. It complements —
   not replaces — the optional manifest signature (§1.3), which is what makes the hash
   *authentic* rather than merely *consistent*.
+
+### 3.2 Format 1.2 additions (normative)
+
+Format `1.2.0` changes no bytes on the wire. It turns into a **reader requirement** what
+1.0 and 1.1 specified for episodes only ([RFC-0002](rfcs/0002-ext-for-all-kinds.md)):
+
+- **`ext` on every kind.** On import a reader MUST, for every native kind, split each record
+  line into the fields it decodes and the foreign remainder, and hand the remainder to the
+  host keyed by record identity; on export it MUST merge the remainder back onto the native
+  JSON before canonicalization. A foreign key never overrides a native key.
+- **Record identity for the sidecar.** The record `id` for kinds that have one. For the
+  id-less kinds (`factLink`, `episodeLink`, `preference`, `category`) it is the lowercase-hex
+  SHA-256 of the record's canonical *native* line (§1.1, without the trailing `\n`) — stable
+  across implementations because the canonical form is.
+- **`ext:all-kinds` capability.** A 1.2 writer that preserves foreign fields on every kind
+  lists `ext:all-kinds` in `capabilities`, next to `ext`. Its absence means episode-only
+  `ext`, the 1.0 / 1.1 behaviour. Readers MUST accept both.
+- **Typed provenance** ([RFC-0003](rfcs/0003-provenance-typing.md)). The optional
+  `claimClass`, `assertedBy` and `mergedFrom` fields on `episode`, `fact`, `edge` and
+  `entity` (§2), native in the 1.2 schemas (`Schemas/*.schema.json`, `$defs/claimClass`,
+  `$defs/principal`). A 1.1 reader carries them on episodes through `ext` and drops them
+  elsewhere; a 1.2 reader decodes them everywhere.
+
+Every 1.0 and 1.1 bundle is a valid 1.2 bundle. A 1.1 reader keeps dropping foreign fields on
+non-episode kinds (its documented behaviour); a 1.2 reader preserves them. The cross-SDK
+fixture `Conformance/fixtures/sample-1.2.mem` carries a foreign field on every kind.
 
 ---
 
@@ -393,7 +434,9 @@ The **Memory Evidence Pack** is an exportable, procurement-grade subset — prov
 (`audit/tombstones.jsonl`, each tombstone carrying the ids of every derived artifact
 removed as of a timestamp) — formatted for IT/compliance and SIEM ingestion. This is
 what converts "governed memory" from a claim into a buyable artifact under the EU AI
-Act. Produced by `BundleExporter.exportEvidencePack(_:to:)` in this SDK.
+Act. Produced by `BundleExporter.exportEvidencePack(_:to:)` in this SDK. Provenance rows
+SHOULD carry `claimClass` and `assertedBy` (RFC-0003) so a reviewer can partition a person's
+memory into asserted / observed / inferred and see which models produced the inferences.
 
 ---
 
@@ -423,7 +466,7 @@ Act. Produced by `BundleExporter.exportEvidencePack(_:to:)` in this SDK.
 | Level | Requirement | What it proves |
 |---|---|---|
 | **L0** | Read / Export | Produces a valid, checksum-clean bundle. |
-| **L1** | Import / Merge | Ingests losslessly, idempotently, with bi-temporal merge. |
+| **L1** | Import / Merge | Ingests losslessly, idempotently, with bi-temporal merge; foreign fields on every kind and the provenance fields `claimClass` / `assertedBy` / `mergedFrom` round-trip verbatim (format 1.2, §3.2). |
 | **L2** | Deletion propagation | Honors tombstones across all derived artifacts; passes the §5 probe. **Badge requires L2.** |
 | **L3** | Governed | Full audit trail, Evidence Pack export, signed tombstones. |
 
@@ -441,11 +484,13 @@ tombstones* is a real, testable feature — not an aspiration.
 
 - **Format history** — `1.0.0` (2026-06): initial release. `1.1.0` (2026-09): adds the
   optional manifest fields `specURL`, `coverage`, `scopes`, `bundleDigest` (§3.1). A
-  minor bump: 1.0 readers ignore the new fields; 1.1 readers accept their absence.
+  minor bump: 1.0 readers ignore the new fields; 1.1 readers accept their absence. `1.2.0`
+  (2026-12): generalizes `ext` to every record kind and adds the `ext:all-kinds` capability
+  (§3.2, RFC-0002). No wire change; a minor bump because it adds a normative reader requirement.
 - `format` is semver in the manifest. `capabilities[]` declares features (e.g.
   `bitemporal`, `tombstones`, `redaction`, `evidence-pack`, `embeddings:<model>`).
 - Importers negotiate by capability and **preserve unknown kinds verbatim** and
-  **foreign fields on the episode record (via `ext`)** on round-trip, so a newer or
+  **foreign fields on every native record (via `ext`, §3.2)** on round-trip, so a newer or
   other-vendor bundle never loses data in this reader (§10).
 
 ---
@@ -456,12 +501,12 @@ The format is a **superset container**: it absorbs another provider's memory and
 carries whatever it doesn't natively model, so a memory can move *into* the standard
 and back out without loss. Two mechanisms make this concrete:
 
-- **`ext` (foreign fields).** On import, any key on an `episode` record that is not in
-  the native schema is captured and re-emitted on export. Nothing a vendor attached to
-  a memory is dropped. *Scope note:* `ext` is specified for `episode` records only; the
-  reference readers decode the known fields of other kinds and drop the rest. Extending
-  `ext` to every kind is proposed in [RFC-0002](rfcs/0002-ext-for-all-kinds.md) (target
-  format 1.2).
+- **`ext` (foreign fields).** On import, any key on a native record that is not in its
+  kind's schema is captured — keyed by the record's identity (§3.2) — and re-emitted on
+  export, never overriding a native key. Nothing a vendor attached to a memory is dropped.
+  Formats 1.0 and 1.1 specified this for `episode` records only; format 1.2 extends it to
+  every kind ([RFC-0002](rfcs/0002-ext-for-all-kinds.md), implemented in both reference
+  SDKs) and declares it with the `ext:all-kinds` capability.
 - **Passthrough (foreign kinds).** An `items/<vendorKind>.jsonl` whose kind this engine
   doesn't recognize is stored raw and re-emitted byte-for-byte.
 
@@ -482,11 +527,13 @@ let episodes = try Mem0Adapter.parseEpisodes(data)   // ships in this reference 
 | `procedure` | — | custom instructions | — | — |
 | `secretRef` | — | — | — | — |
 | provenance | `user_id`/`agent_id`/`run_id`/`role` → actors + `metadata` | author/source | source file | sender/role |
+| `claimClass` / `assertedBy` (RFC-0003) | `inferred` / `agent:mem0` | turns: `observed` / `user:owner` or `agent:chatgpt`; saved memories: `asserted` / `agent:chatgpt` | `asserted` / `agent:claude` | — |
 
 Kinds a source lacks are simply absent; kinds a source has that the standard lacks ride
 in via `ext`/passthrough. New adapters (ChatGPT export, Claude memory files, Letta) plug
-in the same way — map what's modeled, preserve the rest. This is what lets the standard
-grow *outward* across vendors instead of forcing a lossy common subset.
+in the same way — map what's modeled, preserve the rest. The memory-transfer text adapter
+maps to `imported` / `agent:<source>`, the assistant that produced the export. This is what
+lets the standard grow *outward* across vendors instead of forcing a lossy common subset.
 
 ---
 

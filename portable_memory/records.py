@@ -12,6 +12,18 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 
+class ClaimClass:
+    """The documented ``claimClass`` values (RFC-0003 §3.1). The field is an open string:
+    receivers preserve values they do not know, so the vocabulary can grow."""
+
+    ASSERTED = "asserted"    # stated directly by a person or an authoritative source
+    OBSERVED = "observed"    # recorded by the system as it happened
+    INFERRED = "inferred"    # derived by a model or rule from other memories
+    MERGED = "merged"        # the consolidation of two or more earlier records
+    IMPORTED = "imported"    # brought in through an adapter, class unknown at source
+    ALL: frozenset[str] = frozenset({ASSERTED, OBSERVED, INFERRED, MERGED, IMPORTED})
+
+
 @dataclass(kw_only=True)
 class PortableEpisode:
     id: str = field(metadata={"json": "id"})
@@ -38,6 +50,11 @@ class PortableEpisode:
     last_accessed: datetime | None = field(default=None, metadata={"json": "lastAccessed"})
     expiration_date: datetime | None = field(default=None, metadata={"json": "expirationDate"})
     speaker: str | None = field(default=None, metadata={"json": "speaker"})
+    # Provenance typing (format 1.2, RFC-0003): how the record came to be, who stands
+    # behind it, and what it consolidated. All optional; absent means unspecified.
+    claim_class: str | None = field(default=None, metadata={"json": "claimClass"})
+    asserted_by: str | None = field(default=None, metadata={"json": "assertedBy"})
+    merged_from: list[str] | None = field(default=None, metadata={"json": "mergedFrom"})
 
 
 @dataclass(kw_only=True)
@@ -49,6 +66,11 @@ class PortableEntity:
     summary: str = field(metadata={"json": "summary"})
     sensitivity: str = field(metadata={"json": "sensitivity"})
     updated_at: datetime = field(metadata={"json": "updatedAt"})
+    # Provenance typing (format 1.2, RFC-0003): how the record came to be, who stands
+    # behind it, and what it consolidated. All optional; absent means unspecified.
+    claim_class: str | None = field(default=None, metadata={"json": "claimClass"})
+    asserted_by: str | None = field(default=None, metadata={"json": "assertedBy"})
+    merged_from: list[str] | None = field(default=None, metadata={"json": "mergedFrom"})
 
 
 @dataclass(kw_only=True)
@@ -63,6 +85,11 @@ class PortableEdge:
     evidence_episode_ids: list[str] = field(metadata={"json": "evidenceEpisodeIDs"})
     t_valid_to: datetime | None = field(default=None, metadata={"json": "tValidTo"})
     superseded_by: str | None = field(default=None, metadata={"json": "supersededBy"})
+    # Provenance typing (format 1.2, RFC-0003): how the record came to be, who stands
+    # behind it, and what it consolidated. All optional; absent means unspecified.
+    claim_class: str | None = field(default=None, metadata={"json": "claimClass"})
+    asserted_by: str | None = field(default=None, metadata={"json": "assertedBy"})
+    merged_from: list[str] | None = field(default=None, metadata={"json": "mergedFrom"})
 
 
 @dataclass(kw_only=True)
@@ -84,6 +111,11 @@ class PortableFact:
     reconciled_at: datetime | None = field(default=None, metadata={"json": "reconciledAt"})
     last_reinforced_at: datetime | None = field(default=None, metadata={"json": "lastReinforcedAt"})
     pruned_at: datetime | None = field(default=None, metadata={"json": "prunedAt"})
+    # Provenance typing (format 1.2, RFC-0003): how the record came to be, who stands
+    # behind it, and what it consolidated. All optional; absent means unspecified.
+    claim_class: str | None = field(default=None, metadata={"json": "claimClass"})
+    asserted_by: str | None = field(default=None, metadata={"json": "assertedBy"})
+    merged_from: list[str] | None = field(default=None, metadata={"json": "mergedFrom"})
 
 
 @dataclass(kw_only=True)

@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from ..records import PortableEpisode
+from ..records import ClaimClass, PortableEpisode
 
 __all__ = ["ClaudeAdapter", "parse_episodes"]
 
@@ -109,6 +109,9 @@ def _map_file(path: str, content: str) -> PortableEpisode | None:
         expiration_date=None,
         vault_refs=[],
         speaker=None,
+        # RFC-0003 §4: a memory file is the agent's own note.
+        claim_class=ClaimClass.ASSERTED,
+        asserted_by="agent:claude",
     )
 
 

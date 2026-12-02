@@ -10,7 +10,7 @@ Guarantees implemented here (spec §4, §5, §10):
   * Tombstones applied FIRST, then every merge is guarded so a tombstoned id can never
     be resurrected — for ANY kind (the L2 guarantee).
   * Integrity is verified for the WHOLE bundle before a single write happens.
-  * Foreign fields (episode ``ext``) and foreign kinds (unknown ``items/*.jsonl``)
+  * Foreign fields (``ext`` on every native kind, RFC-0002) and foreign kinds (unknown ``items/*.jsonl``)
     round-trip losslessly.
   * The host re-derives its own artifacts (FTS, embeddings, …) in ``finalize_import``.
 
@@ -25,10 +25,10 @@ from datetime import datetime
 from enum import Enum
 from typing import Iterable, Sequence
 
-from ._codec import from_wire
+from ._codec import from_wire, to_line
 from .format import BundlePath, MemKind, MemLimits, MemManifest
 from .hashing import sha256_hex
-from .interop import extract_episode_ext
+from .interop import ext_key, extract_episode_ext, extract_ext
 from .records import (
     MemImportReport,
     PortableChunk,
@@ -172,87 +172,60 @@ class BundleImporter:
             report.skipped_tombstoned += 1
             return True
 
-        # 3. Merge items by id, dependency order.
-        for c in self._read_jsonl(bundle_dir, "items/context.jsonl", PortableContext):
-            if gone(c.id):
-                continue
-            store.import_context(c)
-            bump(MemKind.CONTEXT)
+        # 3. Merge items by id, dependency order. Every native kind is read as
+        #    (raw line, record): the decoder drops keys it does not model, so the foreign
+        #    remainder is pulled from the raw line and handed to the host as ``ext``,
+        #    keyed by record identity (RFC-0002; spec §10).
+        def merge(kind: MemKind, cls: type, rel_path: str, refused, write) -> None:
+            for line, rec in self._read_records(bundle_dir, rel_path, cls):
+                if refused(rec):
+                    continue
+                write(rec)
+                ext = extract_ext(cls, line)
+                if ext is not None:
+                    store.import_ext(kind.value, ext_key(rec, to_line(rec)), ext)
+                bump(kind)
+
+        def never(_rec) -> bool:
+            return False
+
+        merge(MemKind.CONTEXT, PortableContext, "items/context.jsonl", lambda c: gone(c.id), store.import_context)
         # category (keyed by name) and preference (keyed by key) carry no id and are not
         # id-targetable by a tombstone, so they merge unconditionally.
-        for c in self._read_jsonl(bundle_dir, "items/category.jsonl", PortableCategory):
-            store.import_category(c)
-            bump(MemKind.CATEGORY)
-        for p in self._read_jsonl(bundle_dir, "items/preference.jsonl", PortablePreference):
-            store.import_preference(p)
-            bump(MemKind.PREFERENCE)
-        for c in self._read_jsonl(bundle_dir, "items/core.jsonl", PortableCore):
-            if gone(c.id):
-                continue
-            store.import_core_block(c)
-            bump(MemKind.CORE)
-        for e in self._read_jsonl(bundle_dir, "items/entity.jsonl", PortableEntity):
-            if gone(e.id):
-                continue
-            store.import_entity(e)
-            bump(MemKind.ENTITY)
+        merge(MemKind.CATEGORY, PortableCategory, "items/category.jsonl", never, store.import_category)
+        merge(MemKind.PREFERENCE, PortablePreference, "items/preference.jsonl", never, store.import_preference)
+        merge(MemKind.CORE, PortableCore, "items/core.jsonl", lambda c: gone(c.id), store.import_core_block)
+        merge(MemKind.ENTITY, PortableEntity, "items/entity.jsonl", lambda e: gone(e.id), store.import_entity)
 
         imported_episode_ids: list[str] = []
-        for line, e in self._read_episodes(bundle_dir, "items/episode.jsonl"):
+        for line, e in self._read_records(bundle_dir, "items/episode.jsonl", PortableEpisode):
             if gone(e.id):
                 continue
-            # Foreign (non-native) episode fields are pulled from the RAW line so they
-            # round-trip; the store persists them opaquely as `ext` (spec §1, §10).
+            # Episodes keep their 1.0 seam: the foreign remainder travels with the record.
             store.import_episode(e, extract_episode_ext(line))
             imported_episode_ids.append(e.id)
             bump(MemKind.EPISODE)
-        for r in self._read_jsonl(bundle_dir, "items/resource.jsonl", PortableResource):
-            if gone(r.id):
-                continue
-            store.import_resource(r)
-            bump(MemKind.RESOURCE)
-        for c in self._read_jsonl(bundle_dir, "items/chunk.jsonl", PortableChunk):
-            if gone(c.id, c.resource_id):
-                continue
-            store.import_chunk(c)
-            bump(MemKind.CHUNK)
-        for edge in self._read_jsonl(bundle_dir, "items/edge.jsonl", PortableEdge):
-            if gone(edge.id, edge.src_entity_id, edge.dst_entity_id):
-                continue
-            store.import_edge(edge)
-            bump(MemKind.EDGE)
-        for f in self._read_jsonl(bundle_dir, "items/fact.jsonl", PortableFact):
-            if gone(f.id, f.episode_id):
-                continue
-            store.import_fact(f)
-            bump(MemKind.FACT)
-        for fl in self._read_jsonl(bundle_dir, "items/factLink.jsonl", PortableFactLink):
-            if gone(fl.src_fact_id, fl.dst_fact_id):
-                continue
-            store.import_fact_link(fl)
-            bump(MemKind.FACT_LINK)
-        for el in self._read_jsonl(bundle_dir, "items/episodeLink.jsonl", PortableEpisodeLink):
-            if gone(el.src_episode_id, el.dst_episode_id):
-                continue
-            store.import_episode_link(el)
-            bump(MemKind.EPISODE_LINK)
-        for p in self._read_jsonl(bundle_dir, "items/procedure.jsonl", PortableProcedure):
-            if gone(p.id):
-                continue
-            store.import_procedure(p)
-            bump(MemKind.PROCEDURE)
-        for c in self._read_jsonl(bundle_dir, "items/community.jsonl", PortableCommunity):
-            if gone(c.id):
-                continue
-            store.import_community(c)
-            bump(MemKind.COMMUNITY)
+
+        merge(MemKind.RESOURCE, PortableResource, "items/resource.jsonl", lambda r: gone(r.id), store.import_resource)
+        merge(MemKind.CHUNK, PortableChunk, "items/chunk.jsonl", lambda c: gone(c.id, c.resource_id), store.import_chunk)
+        merge(MemKind.EDGE, PortableEdge, "items/edge.jsonl",
+              lambda edge: gone(edge.id, edge.src_entity_id, edge.dst_entity_id), store.import_edge)
+        merge(MemKind.FACT, PortableFact, "items/fact.jsonl", lambda f: gone(f.id, f.episode_id), store.import_fact)
+        merge(MemKind.FACT_LINK, PortableFactLink, "items/factLink.jsonl",
+              lambda fl: gone(fl.src_fact_id, fl.dst_fact_id), store.import_fact_link)
+        merge(MemKind.EPISODE_LINK, PortableEpisodeLink, "items/episodeLink.jsonl",
+              lambda el: gone(el.src_episode_id, el.dst_episode_id), store.import_episode_link)
+        merge(MemKind.PROCEDURE, PortableProcedure, "items/procedure.jsonl", lambda p: gone(p.id), store.import_procedure)
+        merge(MemKind.COMMUNITY, PortableCommunity, "items/community.jsonl", lambda c: gone(c.id), store.import_community)
+
         restored_refs = 0
-        for r in self._read_jsonl(bundle_dir, "items/secretRef.jsonl", PortableSecretRef):
-            if gone(r.id):
-                continue
+
+        def restore_ref(r: PortableSecretRef) -> None:
+            nonlocal restored_refs
             store.import_secret_ref(r)
-            bump(MemKind.SECRET_REF)
             restored_refs += 1
+
+        merge(MemKind.SECRET_REF, PortableSecretRef, "items/secretRef.jsonl", lambda r: gone(r.id), restore_ref)
         if restored_refs > 0:
             report.warnings.append(
                 f"{restored_refs} secret reference(s): metadata skeleton restored, but the encrypted "
@@ -330,23 +303,24 @@ class BundleImporter:
                 if rel not in listed:
                     raise MemImportError.checksum_mismatch(f"{rel} (present but not listed in manifest)")
 
-    def _read_episodes(self, bundle_dir: str, rel_path: str) -> list[tuple[bytes, PortableEpisode]]:
-        """Read ``items/episode.jsonl`` as (raw line bytes, decoded episode) pairs.
+    def _read_records(self, bundle_dir: str, rel_path: str, cls: type) -> list[tuple[bytes, object]]:
+        """Read a native kind's JSONL as (raw line bytes, decoded record) pairs.
 
         The raw bytes are kept so foreign fields can be extracted into ``ext`` after
-        decoding (the decoder drops any key not on :class:`PortableEpisode`).
+        decoding (the decoder drops any key not on the record dataclass). Missing file →
+        empty list, matching the Swift reader (a bundle need not carry every kind).
         """
         path = os.path.join(bundle_dir, rel_path)
         data = self._read_bytes(path)
         if data is None:
             return []
-        out: list[tuple[bytes, PortableEpisode]] = []
+        out: list[tuple[bytes, object]] = []
         for raw in data.decode("utf-8").split("\n"):
             s = raw.strip()
             if not s:
                 continue
             line = s.encode("utf-8")
-            out.append((line, from_wire(PortableEpisode, json.loads(line))))
+            out.append((line, from_wire(cls, json.loads(line))))
         return out
 
     def _raw_lines(self, path: str) -> list[str]:

@@ -19,7 +19,7 @@ FIXED = datetime.fromtimestamp(1_700_000_000, tz=timezone.utc)   # 2023-11-14T22
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = (ROOT / "Conformance" / "fixtures" / "transfer" / "sample-export.txt").read_text(encoding="utf-8")
 #: sha256 of the CHECKSUMS file of the transfer-fixture bundle — identical in the Swift suite.
-PARITY_DIGEST = "1f7f0cdce93ef223537e6106b4713af03ff725e5ec07ab984cc805f719d6e401"
+PARITY_DIGEST = "be44b49f145a94b934dab2283f569f0cb9559da3de25d53bfe3962b0cac75f42"  # transfer episodes carry claimClass/assertedBy since RFC-0003
 
 
 def utc(*a):
@@ -45,7 +45,7 @@ class ScopedStore(InMemoryStore):
 def test_manifest_carries_format_1_1_fields(tmp_path):
     out = tmp_path / "b.mem"
     m = BundleExporter().export(_store(), out)
-    assert m.format == "1.1.0" == MemFormat.VERSION
+    assert m.format == "1.2.0" == MemFormat.VERSION
     assert m.spec_url == MemFormat.SPEC_URL
     # coverage = earliest/latest eventTime: undated entries take `now`; the latest dated entry is [2026-03-01].
     assert m.coverage.from_ == FIXED and m.coverage.to == utc(2026, 3, 1)
@@ -54,7 +54,7 @@ def test_manifest_carries_format_1_1_fields(tmp_path):
     assert m.bundle_digest == sha256_hex(checksums) == PARITY_DIGEST
 
     on_disk = json.loads((out / "manifest.json").read_bytes())
-    assert on_disk["format"] == "1.1.0" and on_disk["specURL"] == MemFormat.SPEC_URL
+    assert on_disk["format"] == "1.2.0" and on_disk["specURL"] == MemFormat.SPEC_URL
     assert on_disk["coverage"] == {"from": "2023-11-14T22:13:20Z", "to": "2026-03-01T00:00:00Z"}
     assert "scopes" not in on_disk                            # absent optional fields are omitted, never null
     assert on_disk["bundleDigest"] == m.bundle_digest

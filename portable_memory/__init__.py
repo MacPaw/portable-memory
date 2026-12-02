@@ -27,8 +27,17 @@ from .format import (
     MemManifest,
 )
 from .hashing import embedding_cache_key, sha256_hex, sha256_hex_str
-from .interop import KNOWN_EPISODE_KEYS, extract_episode_ext, merge_episode_ext
+from .interop import (
+    KNOWN_EPISODE_KEYS,
+    ext_key,
+    extract_episode_ext,
+    extract_ext,
+    merge_episode_ext,
+    merge_ext,
+    native_keys,
+)
 from .records import (
+    ClaimClass,
     MemImportReport,
     PortableCategory,
     PortableChunk,
@@ -68,7 +77,8 @@ __all__ = [
     "MemFileEntry", "MemManifest", "MemCoverage", "MemLimits", "BundlePath",
     "sha256_hex", "sha256_hex_str", "embedding_cache_key",
     "KNOWN_EPISODE_KEYS", "extract_episode_ext", "merge_episode_ext",
-    "PortableEpisode", "PortableEntity", "PortableEdge", "PortableFact", "PortableFactLink",
+    "extract_ext", "merge_ext", "ext_key", "native_keys",
+    "ClaimClass", "PortableEpisode", "PortableEntity", "PortableEdge", "PortableFact", "PortableFactLink",
     "PortableEpisodeLink", "PortableResource", "PortableChunk", "PortableCore",
     "PortableProcedure", "PortableContext", "PortableCommunity", "PortableCategory",
     "PortablePreference", "PortableSecretRef", "MemImportReport",

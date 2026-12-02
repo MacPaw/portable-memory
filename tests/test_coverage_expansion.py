@@ -221,7 +221,7 @@ def test_exported_records_validate_against_shared_schemas():
 
     def validator(name):
         return jsonschema.Draft202012Validator(
-            json.loads((schemas_dir / f"{name}.schema.json").read_text()))
+            json.loads((schemas_dir / f"{name}.schema.json").read_text(encoding="utf-8")))
 
     with tempfile.TemporaryDirectory() as d:
         BundleExporter().export(FullStore.seeded(), d)
@@ -230,17 +230,17 @@ def test_exported_records_validate_against_shared_schemas():
         for path in sorted((Path(d) / "items").iterdir()):
             kind = path.name.removesuffix(".jsonl")
             v = validator(kind)
-            for line in path.read_text().splitlines():
+            for line in path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     v.validate(json.loads(line))
                     checked += 1
         for name, rel in (("tombstone", "audit/tombstones.jsonl"), ("log", "audit/log.jsonl")):
             v = validator(name)
-            for line in (Path(d) / rel).read_text().splitlines():
+            for line in (Path(d) / rel).read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     v.validate(json.loads(line))
                     checked += 1
-        validator("manifest").validate(json.loads((Path(d) / "manifest.json").read_text()))
+        validator("manifest").validate(json.loads((Path(d) / "manifest.json").read_text(encoding="utf-8")))
         assert checked >= len(ALL_KINDS) + 2, "expected every kind + audit streams checked"
 
 
@@ -267,24 +267,24 @@ def test_incremental_since_semantics():
         m = BundleExporter().export(src, d, mode=ExportMode.INCREMENTAL, since=CUTOFF)
         assert m.export_mode == ExportMode.INCREMENTAL and m.since is not None
 
-        episodes = (Path(d) / "items/episode.jsonl").read_text()
+        episodes = (Path(d) / "items/episode.jsonl").read_text(encoding="utf-8")
         assert '"id":"ep_1"' in episodes and "ep_old" not in episodes
 
-        resources = (Path(d) / "items/resource.jsonl").read_text()
+        resources = (Path(d) / "items/resource.jsonl").read_text(encoding="utf-8")
         assert "res_1" in resources and "res_old" not in resources
         # Chunks follow their parent resource into the delta.
-        chunks = (Path(d) / "items/chunk.jsonl").read_text()
+        chunks = (Path(d) / "items/chunk.jsonl").read_text(encoding="utf-8")
         assert "chunk_1" in chunks and "chunk_old" not in chunks
 
         # Structural kinds are ALWAYS full, even incremental.
-        assert "ent_1" in (Path(d) / "items/entity.jsonl").read_text()
-        assert "edge_1" in (Path(d) / "items/edge.jsonl").read_text()
-        assert "theme" in (Path(d) / "items/preference.jsonl").read_text()
+        assert "ent_1" in (Path(d) / "items/entity.jsonl").read_text(encoding="utf-8")
+        assert "edge_1" in (Path(d) / "items/edge.jsonl").read_text(encoding="utf-8")
+        assert "theme" in (Path(d) / "items/preference.jsonl").read_text(encoding="utf-8")
 
         # Tombstones and audit are since-filtered.
-        tombs = (Path(d) / "audit/tombstones.jsonl").read_text()
+        tombs = (Path(d) / "audit/tombstones.jsonl").read_text(encoding="utf-8")
         assert "tomb_1" in tombs and "tomb_old" not in tombs
-        audit = (Path(d) / "audit/log.jsonl").read_text()
+        audit = (Path(d) / "audit/log.jsonl").read_text(encoding="utf-8")
         assert '"targetID":"ep_gone"' in audit and audit.count("\n") == 1
 
 
@@ -307,7 +307,7 @@ def test_redact_tombstone_survives_the_wire_with_op_intact():
                                     derived=DerivedRefs(), reason="GDPR Art. 17"))
     with tempfile.TemporaryDirectory() as d:
         BundleExporter().export(src, d)
-        line = next(l for l in (Path(d) / "audit/tombstones.jsonl").read_text().splitlines()
+        line = next(l for l in (Path(d) / "audit/tombstones.jsonl").read_text(encoding="utf-8").splitlines()
                     if "tomb_r" in l)
         assert '"op":"redact"' in line
 

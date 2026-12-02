@@ -6,8 +6,47 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ## [Unreleased]
 
+### Specification
+
+- **RFC-0002** *`ext` for all kinds* (#13) and **RFC-0003** *Provenance typing* (#14) are
+  **accepted** for format 1.2.0 (2026-12-02, lazy consensus after the comment period closed on
+  2026-10-05). Resolutions recorded in each RFC: canonical-line sidecar keys for id-less kinds,
+  no per-record size cap, an `ext:all-kinds` manifest capability; five claim classes, singular
+  `assertedBy` (no `approvedBy`), `claimClass` on episodes alongside `sourceType`,
+  `model:<name>@<version>` as a SHOULD; a claim's age is read from the existing bi-temporal
+  fields, and adapters MUST carry the source's evidence time. RFC-0001's recommended principal
+  types gain `model` and `system`. RFC-0002 and RFC-0003 ship in this release (format 1.2.0,
+  see *Added*).
+- Spec §2 and §10 pointers updated from "proposed" to "accepted" for RFC-0003 and RFC-0002.
+- Specification **v1.2**: §3.2 *Format 1.2 additions*, §8 (L1 wording), §9 *format history*, §10
+  `ext` for every kind; RFC-0002 status → Implemented. §2 *Typed provenance*, §6 Evidence Pack
+  SHOULD, §10 adapter provenance row; RFC-0003 status → Implemented.
+
 ### Added
 
+- **Format 1.2.0 — `ext` on every record kind** ([RFC-0002](Spec/rfcs/0002-ext-for-all-kinds.md),
+  #13). The importer hands the foreign remainder of every native record to the host through the
+  new seam pair `PortableMemoryStore.export_ext(kind)` / `import_ext(kind, key, ext)` — episodes
+  keep `import_episode(e, ext)`, and the defaults delegate to the 1.0 episode pair — and the
+  exporter merges it back without overriding native keys, ordering rows by their native line.
+  Id-less kinds (`factLink`, `episodeLink`, `preference`, `category`) are keyed by the SHA-256 of
+  their canonical native line (`portable_memory.ext_key`). Manifests declare `ext:all-kinds`;
+  `format` is now `1.2.0`; every 1.0/1.1 bundle remains valid. `InMemoryStore` keeps the sidecar
+  for every kind. New helpers: `extract_ext`, `merge_ext`, `ext_key`, `native_keys`.
+- **Typed provenance — `claimClass`, `assertedBy`, `mergedFrom`** ([RFC-0003](Spec/rfcs/0003-provenance-typing.md),
+  #14) as optional native fields on `episode`, `fact`, `edge` and `entity` (`PortableEpisode`,
+  `PortableEntity`, `PortableEdge`, `PortableFact`; documented values in `ClaimClass`), with
+  `$defs/claimClass`, `$defs/principal` and `$defs/mergedFrom` (unique ids) in the four schemas. Adapters set
+  the RFC-0003 §4 pair: transfer text `imported` / `agent:<source>`, ChatGPT turns `observed` /
+  `user:owner` or `agent:chatgpt`, ChatGPT saved memories and Claude memory files `asserted` /
+  `agent:chatgpt` or `agent:claude`, mem0 `inferred` / `agent:mem0`. **Parity bytes changed:**
+  `Conformance/fixtures/transfer/expected-episode.jsonl` and the manifest-test digest now
+  include the pair; `sample-1.1.mem` is unchanged (its generator strips the pair).
+- **`Conformance/fixtures/sample-1.2.mem`** — the format-1.2 cross-SDK fixture: the 1.1 content
+  plus an episode, a context, two entities, an edge, two facts, a fact link, an episode link, two
+  preferences and a category, most carrying foreign fields (nested objects, floats, strings),
+  plus typed provenance on the graph (an `asserted` entity, `inferred` edge and fact, a `merged`
+  fact with `mergedFrom`). Both SDKs validate, import, and re-export it byte-identically.
 - **Homebrew** — `brew install macpaw/taps/portable-memory` installs the `mem` command from
   [MacPaw's Homebrew tap](https://github.com/MacPaw/homebrew-taps); the formula tracks PyPI
   releases (bump step in `RELEASING.md`).

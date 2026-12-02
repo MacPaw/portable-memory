@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from .._codec import canonical_json, parse_timestamp
-from ..records import PortableEpisode
+from ..records import ClaimClass, PortableEpisode
 
 __all__ = ["Mem0Adapter", "parse_episodes"]
 
@@ -200,6 +200,9 @@ def _map_one(
         vault_refs=[],
         # Only chat-shaped roles map to a speaker; a bare "role" like "system" does not.
         speaker=role if role in ("user", "assistant") else None,
+        # RFC-0003 §4: mem0 memories are LLM-extracted, hence `inferred`.
+        claim_class=ClaimClass.INFERRED,
+        asserted_by="agent:mem0",
     )
 
 
