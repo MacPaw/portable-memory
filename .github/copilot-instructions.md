@@ -1,30 +1,11 @@
 # Copilot instructions
 
-Guidance for GitHub Copilot code review and chat in this repository. The conventions people
-follow are in [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`GOVERNANCE.md`](../GOVERNANCE.md) and
-[`RELEASING.md`](../RELEASING.md); this file restates what a review needs and records what an
-automated reviewer has got wrong here before.
-
-## What this repository is
-
-The Python reference SDK and `mem` command line for Portable Memory, an open `.mem` bundle
-format for personal AI memory. The format is defined by `Spec/portable-memory-spec.md` and the
-JSON Schemas in `Schemas/`. A second reference SDK in Swift
-([MacPaw/portable-memory-swift](https://github.com/MacPaw/portable-memory-swift)) must write
-byte-identical bundles, so `Spec/`, `Schemas/` and `Conformance/` are kept in step across the
-two repositories.
-
-## What to check
-
-- A wire-format change touches the spec, `Schemas/`, the DTOs in `portable_memory/records.py`,
-  the sample fixture under `Conformance/fixtures/` (with its `CHECKSUMS`) and `CHANGELOG.md`
-  together, and lands in both SDKs before the manifest `format` version is bumped.
-- Serialization and hashing go through `portable_memory/_codec.py`; a new `json.dumps` or
-  digest that bypasses it is a finding.
-- The core stays pure standard library and synchronous. `cryptography` is the only optional
-  dependency, behind the `[signing]` extra and imported lazily.
-- A behaviour change comes with a test. CI runs Python 3.10 through 3.14 on Linux and macOS.
-- Every commit carries a DCO `Signed-off-by:` line.
+Guidance for GitHub Copilot code review and chat in this repository lives in
+[`AGENTS.md`](../AGENTS.md), which describes what the repository is, its layout, how the SDK
+works and the conventions a change must follow, and in
+[`ai-rules/pr-review.md`](../ai-rules/pr-review.md), which ranks what a review should look
+for. Copilot code review reads `AGENTS.md` on its own; read both before reviewing or
+answering here.
 
 ## Do not report
 
