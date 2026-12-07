@@ -3,8 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
+import pytest
+
+from _fakes import FakeMem0Client
 from portable_memory import (
     BundleExporter,
     ClaimClass,
@@ -14,42 +16,6 @@ from portable_memory import (
     PortableMemoryStore,
 )
 from portable_memory.adapters.mem0 import Mem0Adapter, Mem0ClientProtocol, Mem0Writer
-
-
-class FakeMem0Client:
-    """In-memory fake matching the shared ``Memory`` / ``MemoryClient`` contract."""
-
-    def __init__(self, *, envelope: bool = True) -> None:
-        self.calls: list[dict[str, Any]] = []
-        self.items: list[dict[str, Any]] = []
-        self.envelope = envelope
-
-    def add(self, messages: Any, **kwargs: Any) -> dict[str, Any]:
-        self.calls.append({"messages": messages, **kwargs})
-        meta = dict(kwargs.get("metadata") or {})
-        record_id = meta.get("portable_id") or f"mem0_{len(self.items)}"
-        entry: dict[str, Any] = {
-            "id": record_id,
-            "memory": messages if isinstance(messages, str) else str(messages),
-            "created_at": meta.get("eventTime") or meta.get("validFrom"),
-            "metadata": meta,
-        }
-        for scope in ("user_id", "agent_id", "run_id"):
-            if scope in kwargs and kwargs[scope] is not None:
-                entry[scope] = kwargs[scope]
-        self.items.append(entry)
-        return {"results": [entry]}
-
-    def get_all(self, **kwargs: Any) -> Any:
-        user_id = kwargs.get("user_id")
-        agent_id = kwargs.get("agent_id")
-        filtered = [
-            item
-            for item in self.items
-            if (user_id is None or item.get("user_id") == user_id)
-            and (agent_id is None or item.get("agent_id") == agent_id)
-        ]
-        return {"results": filtered} if self.envelope else filtered
 
 
 class _FactStore(PortableMemoryStore):
@@ -70,6 +36,7 @@ def _episode(
     *,
     source_type: str = "chat",
     actors: list[str] | None = None,
+    context_id: str | None = None,
     metadata: dict[str, str] | None = None,
     claim_class: str | None = ClaimClass.ASSERTED,
     asserted_by: str | None = "user:night",
@@ -83,10 +50,11 @@ def _episode(
         source_type=source_type,
         source_id=ep_id,
         actors=actors if actors is not None else ["user_alice"],
+        context_id=context_id,
         summary=details[:80],
         details=details,
         sensitivity="low",
-        metadata=metadata or {"topic": "travel"},
+        metadata=metadata if metadata is not None else {"topic": "travel"},
         categories=[],
         importance=0.5,
         confidence=0.8,
@@ -106,10 +74,8 @@ def test_fake_client_satisfies_protocol() -> None:
 
 def test_write_store_episodes_metadata_and_infer_false() -> None:
     store = InMemoryStore()
-    ep1 = _episode("ep_1", "Prefers dark mode in every editor")
-    ep2 = _episode("ep_2", "   ")  # blank — skipped
-    store.import_episode(ep1, None)
-    store.import_episode(ep2, None)
+    store.import_episode(_episode("ep_1", "Prefers dark mode in every editor"), None)
+    store.import_episode(_episode("ep_2", "   "), None)
 
     client = FakeMem0Client()
     report = Mem0Writer.write_store(store, client)
@@ -132,21 +98,57 @@ def test_write_store_episodes_metadata_and_infer_false() -> None:
     assert meta["topic"] == "travel"
 
 
-def test_write_store_idempotent_across_reruns() -> None:
+def test_write_store_strips_prior_mem0_metadata_keys() -> None:
     store = InMemoryStore()
-    store.import_episode(_episode("ep_idem", "Uses Python 3.12"), None)
-    client = FakeMem0Client(envelope=False)
+    ep = _episode(
+        "ep_repush",
+        "Lives in Kyoto",
+        actors=[],
+        metadata={
+            "mem0_id": "old-mem0-uuid",
+            "mem0_hash": "oldhash",
+            "mem0_created_at": "2024-01-01T00:00:00Z",
+            "mem0_user_id": "alice_from_old",
+            "custom": "kept",
+        },
+    )
+    store.import_episode(ep, None)
 
+    client = FakeMem0Client()
+    report = Mem0Writer.write_store(store, client)
+
+    assert report.added_episodes == 1
+    call = client.calls[0]
+    assert call["user_id"] == "alice_from_old"
+    assert not any(k.startswith("mem0_") for k in call["metadata"])
+    assert call["metadata"]["portable_id"] == "ep_repush"
+    assert call["metadata"]["custom"] == "kept"
+
+
+def test_write_store_requires_scope() -> None:
+    store = InMemoryStore()
+    store.import_episode(_episode("ep_no_scope", "Orphan memory", actors=[], context_id=None), None)
+    with pytest.raises(ValueError, match="user_id, agent_id, or run_id"):
+        Mem0Writer.write_store(store, FakeMem0Client())
+
+
+def test_write_store_idempotent_beyond_top_k_and_per_episode_scope() -> None:
+    store = InMemoryStore()
+    for i in range(25):
+        actor = f"user_{i % 3}"
+        store.import_episode(_episode(f"ep_{i:02d}", f"Memory #{i}", actors=[actor]), None)
+
+    client = FakeMem0Client(envelope=False)
     first = Mem0Writer.write_store(store, client)
     second = Mem0Writer.write_store(store, client)
 
-    assert first.added_episodes == 1
+    assert first.added_episodes == 25
     assert second.added_episodes == 0
-    assert second.skipped_idempotent == 1
-    assert len(client.calls) == 1
+    assert second.skipped_idempotent == 25
+    assert len(client.items) == 25
 
 
-def test_write_store_facts_opt_in_only() -> None:
+def test_write_bundle_with_facts_opt_in(tmp_path: Path) -> None:
     t = datetime(2026, 5, 10, 14, 30, 0, tzinfo=timezone.utc)
     fact = PortableFact(
         id="fact_1",
@@ -162,14 +164,16 @@ def test_write_store_facts_opt_in_only() -> None:
         claim_class=ClaimClass.INFERRED,
         asserted_by="agent:extractor",
     )
-    store = _FactStore([_episode("ep_1", "Likes morning tea")], [fact])
+    src = _FactStore([_episode("ep_1", "Likes morning tea")], [fact])
+    bundle = tmp_path / "facts.mem"
+    BundleExporter().export(src, bundle)
 
     client_default = FakeMem0Client()
-    r1 = Mem0Writer.write_store(store, client_default)
+    r1 = Mem0Writer.write_bundle(bundle, client_default, user_id="u1")
     assert r1.added_episodes == 1 and r1.added_facts == 0
 
     client_with_facts = FakeMem0Client()
-    r2 = Mem0Writer.write_store(store, client_with_facts, user_id="u1", include_facts=True)
+    r2 = Mem0Writer.write_bundle(bundle, client_with_facts, user_id="u1", include_facts=True)
     assert r2.added_episodes == 1 and r2.added_facts == 1
     fact_call = client_with_facts.calls[1]
     assert fact_call["messages"] == "Alice prefers tea"
@@ -180,8 +184,7 @@ def test_write_store_facts_opt_in_only() -> None:
     assert fact_call["metadata"]["claimClass"] == "inferred"
     assert fact_call["metadata"]["assertedBy"] == "agent:extractor"
 
-    # Re-running with facts skips both episode and fact cleanly.
-    r3 = Mem0Writer.write_store(store, client_with_facts, user_id="u1", include_facts=True)
+    r3 = Mem0Writer.write_bundle(bundle, client_with_facts, user_id="u1", include_facts=True)
     assert r3.added_episodes == 0 and r3.added_facts == 0 and r3.skipped_idempotent == 2
 
 
@@ -197,17 +200,17 @@ def test_round_trip_bundle_to_mem0_and_back(tmp_path: Path) -> None:
     report = Mem0Writer.write_bundle(bundle, client)
     assert report.added_episodes == 2
 
-    round_tripped = Mem0Adapter.parse_episodes(client.get_all())
-    by_id = {e.id: e for e in round_tripped}
-    assert set(by_id) == {"ep_rt_1", "ep_rt_2"}
-    assert by_id["ep_rt_1"].details == "Builds AI developer tools"
-    assert by_id["ep_rt_1"].metadata["portable_id"] == "ep_rt_1"
-    assert by_id["ep_rt_1"].metadata["sourceType"] == "chat"
-    assert by_id["ep_rt_1"].metadata["claimClass"] == "asserted"
-    assert by_id["ep_rt_1"].metadata["lang"] == "py"
-    assert by_id["ep_rt_2"].details == "Allergic to peanuts"
-    assert by_id["ep_rt_2"].metadata["sourceType"] == "note"
+    round_tripped = Mem0Adapter.parse_episodes(client.get_all(filters={"user_id": "user_alice"}))
+    by_portable_id = {e.metadata["portable_id"]: e for e in round_tripped}
+    assert set(by_portable_id) == {"ep_rt_1", "ep_rt_2"}
+    assert by_portable_id["ep_rt_1"].details == "Builds AI developer tools"
+    assert by_portable_id["ep_rt_1"].metadata["eventTime"] == "2026-05-10T14:30:00Z"
+    assert by_portable_id["ep_rt_1"].metadata["sourceType"] == "chat"
+    assert by_portable_id["ep_rt_1"].metadata["claimClass"] == "asserted"
+    assert by_portable_id["ep_rt_1"].metadata["assertedBy"] == "user:night"
+    assert by_portable_id["ep_rt_1"].metadata["lang"] == "py"
+    assert by_portable_id["ep_rt_2"].details == "Allergic to peanuts"
+    assert by_portable_id["ep_rt_2"].metadata["sourceType"] == "note"
 
-    # Second push of the same bundle adds nothing.
     again = Mem0Writer.write_bundle(bundle, client)
     assert again.added_episodes == 0 and again.skipped_idempotent == 2

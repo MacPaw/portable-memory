@@ -151,7 +151,7 @@ The format is a superset container that absorbs other providers' memory without 
 |---|---|---|---|---|
 | `episode` | a memory (`Mem0Adapter` ↔ `Mem0Writer`) | a saved memory / turn | a memory-tool entry | archival/recall message |
 | `core` | — | profile | persona/project notes | core memory block |
-| `entity` / `edge` / `fact` | graph relations (`include_facts=True` push) | derive on import | derive on import | — |
+| `entity` / `edge` / `fact` | graph relations (ingest); facts as text (push, opt-in) | derive on import | derive on import | — |
 
 What a source doesn't model rides in via `ext` (fields) and passthrough (kinds); new adapters map what's modeled and preserve the rest. Full mapping in the spec §10.
 

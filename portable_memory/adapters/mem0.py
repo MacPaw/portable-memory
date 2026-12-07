@@ -283,7 +283,7 @@ class Mem0PushReport:
     skipped_empty: int = 0
 
 
-def load_mem0_client(*, api_key: str | None = None) -> Mem0ClientProtocol:
+def load_mem0_client(*, platform: bool = False) -> Mem0ClientProtocol:
     """Lazily import ``mem0`` (optional ``[mem0]`` extra) and construct a client."""
     try:
         import mem0
@@ -292,8 +292,8 @@ def load_mem0_client(*, api_key: str | None = None) -> Mem0ClientProtocol:
             "Pushing to mem0 requires the 'mem0ai' package. "
             "Install it with: pip install portable-memory[mem0]"
         ) from exc
-    if api_key:
-        return mem0.MemoryClient(api_key=api_key)
+    if platform or os.environ.get("MEM0_API_KEY"):
+        return mem0.MemoryClient()
     return mem0.Memory()
 
 
@@ -393,42 +393,42 @@ class Mem0Writer:
     ) -> Mem0PushReport:
         """Push records from a :class:`PortableMemoryStore` into ``client``."""
         report = Mem0PushReport()
-        seen_ids = _extract_existing_ids(client.get_all(**_scope_kwargs(user_id, agent_id)))
+        seen_keys: set[tuple[tuple[tuple[str, str], ...], str]] = set()
 
         for ep in store.export_episodes():
             if not ep.details or not ep.details.strip():
                 report.skipped_empty += 1
                 continue
-            if ep.id in seen_ids:
-                report.skipped_idempotent += 1
-                continue
-
-            meta = dict(ep.metadata)
-            meta["portable_id"] = ep.id
-            meta["eventTime"] = format_timestamp(ep.event_time)
-            meta["sourceType"] = ep.source_type
-            if ep.claim_class is not None:
-                meta["claimClass"] = (
-                    ep.claim_class.value
-                    if isinstance(ep.claim_class, ClaimClass)
-                    else str(ep.claim_class)
-                )
-            if ep.asserted_by is not None:
-                meta["assertedBy"] = ep.asserted_by
 
             eff_user = user_id or _opt_str(ep.metadata.get("mem0_user_id")) or (
                 ep.actors[0] if ep.actors else None
             )
             eff_agent = agent_id or _opt_str(ep.metadata.get("mem0_agent_id"))
             eff_run = _opt_str(ep.metadata.get("mem0_run_id")) or ep.context_id
+            scope = _scope_kwargs(eff_user, eff_agent, eff_run)
+            if not scope:
+                raise ValueError(
+                    f"Episode {ep.id!r} has no user_id, agent_id, or run_id; "
+                    "pass user_id= or agent_id= (CLI: --user-id / --agent-id)."
+                )
 
-            client.add(
-                ep.details,
-                metadata=meta,
-                infer=False,
-                **_scope_kwargs(eff_user, eff_agent, eff_run),
-            )
-            seen_ids.add(ep.id)
+            dedupe_key = (tuple(sorted(scope.items())), ep.id)
+            if dedupe_key in seen_keys or _already_in_mem0(client, ep.id, scope):
+                seen_keys.add(dedupe_key)
+                report.skipped_idempotent += 1
+                continue
+
+            meta = {k: v for k, v in ep.metadata.items() if not k.startswith("mem0_")}
+            meta["portable_id"] = ep.id
+            meta["eventTime"] = format_timestamp(ep.event_time)
+            meta["sourceType"] = ep.source_type
+            if ep.claim_class is not None:
+                meta["claimClass"] = ep.claim_class
+            if ep.asserted_by is not None:
+                meta["assertedBy"] = ep.asserted_by
+
+            client.add(ep.details, metadata=meta, infer=False, **scope)
+            seen_keys.add(dedupe_key)
             report.added_episodes += 1
 
         if include_facts:
@@ -437,7 +437,17 @@ class Mem0Writer:
                 if not text:
                     report.skipped_empty += 1
                     continue
-                if fact.id in seen_ids:
+
+                scope = _scope_kwargs(user_id, agent_id)
+                if not scope:
+                    raise ValueError(
+                        f"Fact {fact.id!r} has no user_id or agent_id; "
+                        "pass user_id= or agent_id= (CLI: --user-id / --agent-id)."
+                    )
+
+                dedupe_key = (tuple(sorted(scope.items())), fact.id)
+                if dedupe_key in seen_keys or _already_in_mem0(client, fact.id, scope):
+                    seen_keys.add(dedupe_key)
                     report.skipped_idempotent += 1
                     continue
 
@@ -447,17 +457,22 @@ class Mem0Writer:
                     "validFrom": format_timestamp(fact.t_valid_from),
                 }
                 if fact.claim_class is not None:
-                    fmeta["claimClass"] = str(fact.claim_class)
+                    fmeta["claimClass"] = fact.claim_class
                 if fact.asserted_by is not None:
                     fmeta["assertedBy"] = fact.asserted_by
 
-                client.add(
-                    text,
-                    metadata=fmeta,
-                    infer=False,
-                    **_scope_kwargs(user_id, agent_id),
-                )
-                seen_ids.add(fact.id)
+                client.add(text, metadata=fmeta, infer=False, **scope)
+                seen_keys.add(dedupe_key)
                 report.added_facts += 1
 
         return report
+
+
+def _already_in_mem0(
+    client: Mem0ClientProtocol,
+    portable_id: str,
+    scope: dict[str, str],
+) -> bool:
+    filters: dict[str, Any] = {**scope, "metadata": {"portable_id": portable_id}}
+    existing = _extract_existing_ids(client.get_all(filters=filters, top_k=1))
+    return portable_id in existing

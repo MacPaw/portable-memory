@@ -51,7 +51,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except MemImportError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, ImportError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
@@ -105,7 +105,11 @@ def _cmd_render(args: argparse.Namespace) -> int:
 def _cmd_push(args: argparse.Namespace) -> int:
     if args.target != "mem0":
         raise ValueError(f"unknown --to target: {args.target}")
-    client = load_mem0_client(api_key=args.api_key)
+    try:
+        client = load_mem0_client(platform=args.platform)
+    except ImportError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     report = Mem0Writer.write_bundle(
         args.bundle,
         client,
@@ -250,7 +254,7 @@ def _parser() -> argparse.ArgumentParser:
     push.add_argument("--user-id", help="override mem0 user_id for pushed records")
     push.add_argument("--agent-id", help="override mem0 agent_id for pushed records")
     push.add_argument("--include-facts", action="store_true", help="also push PortableFact rows as text")
-    push.add_argument("--api-key", help="mem0 platform API key (uses local OSS Memory if omitted)")
+    push.add_argument("--platform", action="store_true", help="use mem0.MemoryClient() (reads MEM0_API_KEY from env)")
     push.set_defaults(func=_cmd_push)
 
     validate = sub.add_parser("validate", help="verify a bundle's integrity (L0)")
