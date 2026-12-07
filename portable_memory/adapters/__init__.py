@@ -10,13 +10,16 @@ adapter exposes ``parse_episodes(...)`` (input shape varies by source) returning
 * :class:`OpenAIAdapter` — the ChatGPT data export (``conversations.json``).
 * :class:`ClaudeAdapter` — Claude memory files (``MEMORY.md`` + topic files).
 * :class:`Mem0Adapter` — mem0 exports.
+* :class:`OMPAdapter` — Open Memory Protocol (v0.6) interchange exports, both ways: a
+  ``.mem`` bundle as an OMP export directory, and an OMP export as a ``.mem`` bundle.
 """
 from __future__ import annotations
 
 from .claude import ClaudeAdapter
 from .mem0 import Mem0Adapter
 from .mem0 import parse_episodes  # back-compat: the bare name is the original mem0 adapter
+from .omp import OMPAdapter
 from .openai import OpenAIAdapter
 from .transfer import TransferTextAdapter
 
-__all__ = ["TransferTextAdapter", "Mem0Adapter", "OpenAIAdapter", "ClaudeAdapter", "parse_episodes"]
+__all__ = ["TransferTextAdapter", "Mem0Adapter", "OpenAIAdapter", "ClaudeAdapter", "OMPAdapter", "parse_episodes"]

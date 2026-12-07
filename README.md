@@ -109,7 +109,7 @@ result   = BundleValidator().validate("mybundle.mem")             # L0 check
 
 The core is **pure standard library** — `json`, `hashlib`, `dataclasses`, `os`. There is nothing to `await`: the Swift SDK is `async` only for actor isolation of its store, whereas this SDK does local file I/O synchronously, so the whole API is plain synchronous calls. The merge semantics — ordering, integrity checks, tombstone no-resurrection guard, byte-for-byte serialization — are identical.
 
-Ingest another vendor's export with an adapter (mem0, ChatGPT, and Claude ship in the box):
+Ingest another vendor's export with an adapter (mem0, ChatGPT, Claude and the Open Memory Protocol ship in the box):
 
 ```python
 from portable_memory.adapters import Mem0Adapter, OpenAIAdapter, ClaudeAdapter
@@ -120,6 +120,15 @@ episodes += ClaudeAdapter.parse_episodes([                                      
     {"path": "memory/MEMORY.md", "content": open("memory/MEMORY.md").read()},
 ])
 ```
+
+**Open Memory Protocol.** A `.mem` bundle is also an [OMP](https://openmemoryprotocol.org) (editors' draft v0.6) interchange export, and an OMP export is a `.mem` bundle — in both directions without loss:
+
+```bash
+mem export --to omp my-memory.mem --out omp-export/   # every record → one OMP memory (JSON body + body_schema), tombstones included
+mem ingest --from omp omp-export/ --out my-memory.mem # OMP memories back to their records; foreign ones become episodes
+```
+
+The mapping (identity, timestamps, provenance, evidence, links, tombstones) is documented in [`portable_memory/adapters/omp.py`](portable_memory/adapters/omp.py); [`Conformance/fixtures/omp/sample-1.2/`](Conformance/fixtures/omp/sample-1.2) is `sample-1.2.mem` as an OMP export, byte for byte.
 
 ## Deletion propagation — the trust core
 
@@ -183,7 +192,7 @@ The **core is pure standard library** (`json`, `hashlib`, `dataclasses`) and dep
 
 | | |
 |---|---|
-| 📦 **`portable_memory/`** | The Python reference SDK — format types, DTOs, the `PortableMemoryStore` seam, `BundleExporter` / `BundleImporter` / `BundleValidator`, tombstones, and the mem0 adapter. |
+| 📦 **`portable_memory/`** | The Python reference SDK — format types, DTOs, the `PortableMemoryStore` seam, `BundleExporter` / `BundleImporter` / `BundleValidator`, tombstones, and the adapters (mem0, ChatGPT, Claude, transfer text, Open Memory Protocol). |
 | 📄 **[`Spec/portable-memory-spec.md`](Spec/portable-memory-spec.md)** | The language-neutral specification (v1.2). |
 | 🧬 **[`Schemas/`](Schemas)** | JSON Schemas — validate `manifest.json` and each record kind in **any** language, no SDK required. |
 | ✅ **[`Conformance/`](Conformance)** | The L0–L3 checklist, the deletion-propagation probe, and a sample `.mem` fixture. |
@@ -230,7 +239,7 @@ They're complementary. MCP is a *runtime* protocol for connecting models to tool
 
 ## Contributing & governance
 
-Portable Memory is an open format **proposal**, not a finished standard — implementations in other languages, adapters, and spec feedback are exactly what it needs. See **[CONTRIBUTING](CONTRIBUTING.md)**, **[GOVERNANCE](GOVERNANCE.md)** (how it's stewarded and where it's headed), **[MAINTAINERS](MAINTAINERS.md)** (who maintains it and how maintainers are added), and **[SECURITY](SECURITY.md)**. For how this compares to mem0 / Letta / Zep / MCP and to GDPR data-portability efforts, see [spec §12 — Prior art](Spec/portable-memory-spec.md#12-prior-art--how-this-differs).
+Portable Memory is an open format **proposal**, not a finished standard — implementations in other languages, adapters, and spec feedback are exactly what it needs. See **[CONTRIBUTING](CONTRIBUTING.md)**, **[GOVERNANCE](GOVERNANCE.md)** (how it's stewarded and where it's headed), **[MAINTAINERS](MAINTAINERS.md)** (who maintains it and how maintainers are added), and **[SECURITY](SECURITY.md)**. For how this compares to mem0 / Letta / Zep / MCP, the Open Memory Protocol, and to GDPR data-portability efforts, see [spec §12 — Prior art](Spec/portable-memory-spec.md#12-prior-art--how-this-differs).
 
 ## Citation
 
