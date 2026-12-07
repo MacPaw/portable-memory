@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -99,6 +100,9 @@ EXT = "portablememory."
 EXT_OMP = "omp"
 _JSON = "application/json"
 _TEXT = "text/plain"
+#: A kind name read from an OMP export becomes a stream name (``items/<kind>.jsonl``) on
+#: export, so only a plain identifier is accepted; anything else is a foreign memory.
+_KIND_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 
 _RECORD_TYPES: dict[str, type] = {
     MemKind.EPISODE.value: PortableEpisode,
@@ -326,6 +330,11 @@ class OMPAdapter:
                     continue
                 report.warnings.append(f"{obj['identifier']}: body does not decode as {kind}; kept as an episode")
             elif kind is not None:
+                # ``_native_kind`` already limits the name to a plain identifier; the path
+                # check is the second lock on the door before the name becomes a file.
+                if not BundlePath.is_safe(f"items/{kind}.jsonl"):
+                    report.warnings.append(f"{obj['identifier']}: unsafe kind name {kind!r} skipped")
+                    continue
                 store.store_passthrough(kind, store.passthrough.get(kind, []) + [obj["body"]])
                 report.passthrough += 1
                 continue
@@ -629,15 +638,18 @@ def omp_checksum(memory: dict[str, Any]) -> str:
 
 def _native_kind(obj: dict[str, Any]) -> str | None:
     """The Portable Memory kind a memory declares — by ``body_schema`` first, by the
-    ``kind:<kind>`` tag otherwise — or ``None`` for a foreign memory."""
+    ``kind:<kind>`` tag otherwise — or ``None`` for a foreign memory. The name is untrusted
+    input that later names a file, so it must be a plain identifier (``_KIND_RE``)."""
+    kind: str | None = None
     schema = obj.get("body_schema")
     if isinstance(schema, str) and schema.startswith(SCHEMA_BASE) and schema.endswith(".schema.json"):
-        return schema[len(SCHEMA_BASE): -len(".schema.json")]
-    tags = obj.get("tags")
-    if isinstance(tags, list) and "portable-memory" in tags and obj.get("media_type") == _JSON:
-        for tag in tags:
-            if isinstance(tag, str) and tag.startswith("kind:"):
-                return tag[len("kind:"):]
+        kind = schema[len(SCHEMA_BASE): -len(".schema.json")]
+    else:
+        tags = obj.get("tags")
+        if isinstance(tags, list) and "portable-memory" in tags and obj.get("media_type") == _JSON:
+            kind = next((tag[len("kind:"):] for tag in tags if isinstance(tag, str) and tag.startswith("kind:")), None)
+    if kind is not None and _KIND_RE.fullmatch(kind):
+        return kind
     return None
 
 

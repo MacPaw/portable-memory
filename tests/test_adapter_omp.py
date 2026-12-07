@@ -312,6 +312,23 @@ def test_foreign_tombstone_blocks_its_memory(tmp_path):
     assert not (tmp_path / "t.mem" / "items" / "episode.jsonl").exists()
 
 
+def test_unsafe_kind_names_from_an_export_never_become_file_paths(tmp_path):
+    """``body_schema`` and the ``kind:`` tag are untrusted input that would name a stream file
+    (``items/<kind>.jsonl``) on export: only a plain identifier passes, the rest is foreign."""
+    as_json = dict(MINIMAL, media_type="application/json", body='{"x":1}')
+    memories = [
+        dict(as_json, identifier="t1", tags=["portable-memory", "kind:../../evil"]),
+        dict(as_json, identifier="t2", body_schema=SCHEMA_BASE + "../../evil.schema.json"),
+        dict(as_json, identifier="t3", tags=["portable-memory", "kind:/etc/passwd"]),
+        dict(as_json, identifier="t4", tags=["portable-memory", "kind:ok_kind-1"]),
+    ]
+    rep = OMPAdapter.from_omp(_omp_dir(tmp_path, memories), tmp_path / "e.mem")
+    assert rep.foreign == 3 and rep.passthrough == 1 and rep.warnings == []
+    assert not (tmp_path / "evil.jsonl").exists() and not (tmp_path / "e.mem" / "evil.jsonl").exists()
+    assert sorted(p.name for p in (tmp_path / "e.mem" / "items").iterdir()) == ["episode.jsonl", "ok_kind-1.jsonl"]
+    assert BundleValidator().validate(tmp_path / "e.mem").ok
+
+
 def test_memories_json_array_and_declared_file_names(tmp_path):
     d = tmp_path / "arr"
     d.mkdir()
