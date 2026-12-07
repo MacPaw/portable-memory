@@ -6,6 +6,8 @@ Zero dependencies, works on the memory you can already get out of an assistant t
     mem ingest --from openai conversations.json --out my-memory.mem
     mem ingest --from claude  ~/.claude/memory --out my-memory.mem
     mem ingest --from mem0    memories.json --out my-memory.mem
+    mem ingest --from omp     omp-export/   --out my-memory.mem   # Open Memory Protocol export → .mem
+    mem export --to omp my-memory.mem --out omp-export/           # .mem → OMP v0.6 interchange
     mem render   my-memory.mem --fence      # .mem → paste-ready text for Claude/Gemini import
     mem validate my-memory.mem              # checksums, structure, no injected files
     mem inspect  my-memory.mem              # manifest summary
@@ -24,6 +26,7 @@ from . import __version__
 from ._codec import format_timestamp
 from .adapters.claude import ClaudeAdapter
 from .adapters.mem0 import Mem0Adapter
+from .adapters.omp import OMPAdapter
 from .adapters.openai import OpenAIAdapter
 from .adapters.transfer import TransferTextAdapter
 from .exporter import BundleExporter
@@ -32,7 +35,8 @@ from .inmemory import InMemoryStore
 from .records import PortableEpisode
 from .validator import BundleValidator
 
-_FORMATS = ("transfer", "openai", "claude", "mem0")
+_FORMATS = ("transfer", "openai", "claude", "mem0", "omp")
+_EXPORT_TARGETS = ("omp",)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -54,6 +58,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 # ── Commands ──────────────────────────────────────────────────────────────────────────
 
 def _cmd_ingest(args: argparse.Namespace) -> int:
+    if args.source_format == "omp":
+        # An OMP export carries every kind, not just episodes, and its own tombstones; the
+        # adapter writes the bundle itself.
+        rep = OMPAdapter.from_omp(args.input, args.out)
+        native = sum(rep.native.values())
+        print(f"wrote {args.out}: {native} native records, {rep.foreign} foreign memories as episodes, "
+              f"{rep.passthrough} passthrough, {rep.tombstones} tombstones")
+        for w in rep.warnings:
+            print(f"  ! {w}", file=sys.stderr)
+        return 0
     episodes = _parse(args.source_format, args.input, args.source)
     store = InMemoryStore(generator=f"portable-memory-cli/{__version__}")
     for e in episodes:
@@ -64,6 +78,15 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
         print(f"  {f.sha256[:16]}…  {f.path}  ({f.bytes} bytes)")
     if not episodes:
         print("  (no entries recognized — is this the right --from format?)", file=sys.stderr)
+    return 0
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    if args.target != "omp":
+        raise ValueError(f"unknown --to target: {args.target}")
+    rep = OMPAdapter.to_omp(args.bundle, args.out, origin=args.origin)
+    print(f"wrote {rep.out_dir}: {rep.memories} memories ({rep.tombstones} tombstones), origin {rep.origin}")
+    print("  " + (", ".join(f"{k}: {v}" for k, v in sorted(rep.counts.items())) or "(empty)"))
     return 0
 
 
@@ -181,11 +204,20 @@ def _parser() -> argparse.ArgumentParser:
 
     ingest = sub.add_parser("ingest", help="a vendor export → .mem bundle")
     ingest.add_argument("--from", dest="source_format", required=True, choices=_FORMATS,
-                        help="transfer (pasted text), openai (conversations.json), claude (memory files dir), mem0 (json)")
-    ingest.add_argument("input", help="file, directory (claude), or '-' for stdin")
+                        help="transfer (pasted text), openai (conversations.json), claude (memory files dir), "
+                             "mem0 (json), omp (Open Memory Protocol export directory)")
+    ingest.add_argument("input", help="file, directory (claude, omp), or '-' for stdin")
     ingest.add_argument("--out", required=True, help="bundle directory to write")
     ingest.add_argument("--source", help="source label recorded on transfer-text entries")
     ingest.set_defaults(func=_cmd_ingest)
+
+    export = sub.add_parser("export", help=".mem bundle → another system's export format")
+    export.add_argument("--to", dest="target", required=True, choices=_EXPORT_TARGETS,
+                        help="omp (Open Memory Protocol v0.6 interchange directory)")
+    export.add_argument("bundle")
+    export.add_argument("--out", required=True, help="directory to write")
+    export.add_argument("--origin", help="OMP origin of the export (default: portable-memory:<generator>)")
+    export.set_defaults(func=_cmd_export)
 
     render = sub.add_parser("render", help=".mem bundle → paste-ready memory text")
     render.add_argument("bundle")

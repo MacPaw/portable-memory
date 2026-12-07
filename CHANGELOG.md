@@ -6,6 +6,16 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ## [Unreleased]
 
+### Added
+
+- **Open Memory Protocol adapter** (`portable_memory.adapters.omp`, `mem export --to omp`,
+  `mem ingest --from omp`) — a `.mem` bundle as an OMP editors'-draft-v0.6 interchange export
+  and back, without loss: every record is one OMP memory whose body is the record's canonical
+  line (`application/json` + `body_schema`), with identity, timestamps, provenance, evidence,
+  links and tombstones derived from the record; foreign OMP memories become episodes that keep
+  the whole object under `ext.omp` and re-export under their original `origin` + `identifier`.
+  `Conformance/fixtures/omp/sample-1.2/` is `sample-1.2.mem` as an OMP export, byte for byte.
+
 ### Changed
 
 - **`RELEASING.md`** — the same-day Homebrew route (`brew bump-formula-pr` cannot see a PyPI upload
