@@ -1,4 +1,4 @@
-"""mem0 (https://github.com/mem0ai/mem0) ingest adapter.
+"""mem0 (https://github.com/mem0ai/mem0) ingest adapter and writer.
 
 Mirrors the Swift ``Mem0Adapter`` (Sources/PortableMemory/Adapters/Mem0Adapter.swift):
 maps a mem0 export — a bare JSON array, or ``{"results":[...]}`` / ``{"memories":[...]}``
@@ -16,8 +16,10 @@ additionally maps onto the episode's own ``expiration_date``. Graph ``relations`
 (returned alongside ``results`` when graph memory is enabled) are NOT mapped in v1 —
 adapters return episodes only; entity/edge promotion is a possible follow-up.
 
-Adapters are pure: they take foreign bytes/JSON and return ``list[PortableEpisode]``
-that a host then imports. There is no host, store, or I/O here.
+:class:`Mem0Adapter` / :func:`parse_episodes` are pure (foreign bytes/JSON to
+``list[PortableEpisode]`` with no store or I/O). :class:`Mem0Writer` is the outbound
+counterpart that pushes bundles or stores to a :class:`Mem0ClientProtocol` instance,
+and :func:`load_mem0_client` lazily imports the optional ``mem0ai`` dependency.
 """
 from __future__ import annotations
 
@@ -360,6 +362,12 @@ class Mem0Writer:
     Always passes ``infer=False`` so records move verbatim without LLM re-extraction, and
     stamps ``portable_id`` plus provenance fields into ``metadata`` for idempotent re-runs
     and clean round-trips back through :class:`Mem0Adapter`.
+
+    Scope policy: ``user_id`` <- explicit arg / ``--user-id`` -> ``metadata.mem0_user_id``
+    -> ``actors[0]``; ``agent_id`` <- explicit arg / ``--agent-id`` -> ``metadata.mem0_agent_id``;
+    ``run_id`` <- ``metadata.mem0_run_id`` -> ``context_id``.
+    Set ``platform=True`` when writing to ``mem0.MemoryClient`` so idempotency probes use
+    the platform's ``AND`` + nested ``metadata`` filter syntax instead of OSS flat filters.
     """
 
     @staticmethod
@@ -370,6 +378,7 @@ class Mem0Writer:
         user_id: str | None = None,
         agent_id: str | None = None,
         include_facts: bool = False,
+        platform: bool = False,
     ) -> Mem0PushReport:
         """Import a ``.mem`` bundle directory and push its records to ``client``."""
         store = _BundlePushStore()
@@ -380,6 +389,7 @@ class Mem0Writer:
             user_id=user_id,
             agent_id=agent_id,
             include_facts=include_facts,
+            platform=platform,
         )
 
     @staticmethod
@@ -390,6 +400,7 @@ class Mem0Writer:
         user_id: str | None = None,
         agent_id: str | None = None,
         include_facts: bool = False,
+        platform: bool = False,
     ) -> Mem0PushReport:
         """Push records from a :class:`PortableMemoryStore` into ``client``."""
         report = Mem0PushReport()
@@ -413,7 +424,9 @@ class Mem0Writer:
                 )
 
             dedupe_key = (tuple(sorted(scope.items())), ep.id)
-            if dedupe_key in seen_keys or _already_in_mem0(client, ep.id, scope):
+            if dedupe_key in seen_keys or _already_in_mem0(
+                client, ep.id, scope, platform=platform
+            ):
                 seen_keys.add(dedupe_key)
                 report.skipped_idempotent += 1
                 continue
@@ -446,7 +459,9 @@ class Mem0Writer:
                     )
 
                 dedupe_key = (tuple(sorted(scope.items())), fact.id)
-                if dedupe_key in seen_keys or _already_in_mem0(client, fact.id, scope):
+                if dedupe_key in seen_keys or _already_in_mem0(
+                    client, fact.id, scope, platform=platform
+                ):
                     seen_keys.add(dedupe_key)
                     report.skipped_idempotent += 1
                     continue
@@ -472,7 +487,15 @@ def _already_in_mem0(
     client: Mem0ClientProtocol,
     portable_id: str,
     scope: dict[str, str],
+    *,
+    platform: bool = False,
 ) -> bool:
-    filters: dict[str, Any] = {**scope, "metadata": {"portable_id": portable_id}}
-    existing = _extract_existing_ids(client.get_all(filters=filters, top_k=1))
+    if platform:
+        filters: dict[str, Any] = {
+            "AND": [{k: v} for k, v in scope.items()] + [{"metadata": {"portable_id": portable_id}}]
+        }
+        existing = _extract_existing_ids(client.get_all(filters=filters, page_size=1))
+    else:
+        filters = {**scope, "portable_id": portable_id}
+        existing = _extract_existing_ids(client.get_all(filters=filters, top_k=1))
     return portable_id in existing

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from _fakes import FakeMem0Client
+from _fakes import OSSLikeMemory, PlatformLikeMemoryClient
 from portable_memory import (
     BundleExporter,
     ClaimClass,
@@ -68,8 +68,13 @@ def _episode(
     )
 
 
-def test_fake_client_satisfies_protocol() -> None:
-    assert isinstance(FakeMem0Client(), Mem0ClientProtocol)
+def _row_count(client: OSSLikeMemory | PlatformLikeMemoryClient) -> int:
+    return len(client.rows) if isinstance(client, OSSLikeMemory) else len(client.items)
+
+
+def test_fake_clients_satisfy_protocol() -> None:
+    assert isinstance(OSSLikeMemory(), Mem0ClientProtocol)
+    assert isinstance(PlatformLikeMemoryClient(), Mem0ClientProtocol)
 
 
 def test_write_store_episodes_metadata_and_infer_false() -> None:
@@ -77,7 +82,7 @@ def test_write_store_episodes_metadata_and_infer_false() -> None:
     store.import_episode(_episode("ep_1", "Prefers dark mode in every editor"), None)
     store.import_episode(_episode("ep_2", "   "), None)
 
-    client = FakeMem0Client()
+    client = OSSLikeMemory()
     report = Mem0Writer.write_store(store, client)
 
     assert report.added_episodes == 1
@@ -114,7 +119,7 @@ def test_write_store_strips_prior_mem0_metadata_keys() -> None:
     )
     store.import_episode(ep, None)
 
-    client = FakeMem0Client()
+    client = OSSLikeMemory()
     report = Mem0Writer.write_store(store, client)
 
     assert report.added_episodes == 1
@@ -129,26 +134,41 @@ def test_write_store_requires_scope() -> None:
     store = InMemoryStore()
     store.import_episode(_episode("ep_no_scope", "Orphan memory", actors=[], context_id=None), None)
     with pytest.raises(ValueError, match="user_id, agent_id, or run_id"):
-        Mem0Writer.write_store(store, FakeMem0Client())
+        Mem0Writer.write_store(store, OSSLikeMemory())
 
 
-def test_write_store_idempotent_beyond_top_k_and_per_episode_scope() -> None:
+@pytest.mark.parametrize(
+    ("client_factory", "platform"),
+    [(OSSLikeMemory, False), (PlatformLikeMemoryClient, True)],
+)
+def test_write_store_idempotent_beyond_top_k_and_per_episode_scope(
+    client_factory: type[OSSLikeMemory] | type[PlatformLikeMemoryClient],
+    platform: bool,
+) -> None:
     store = InMemoryStore()
     for i in range(25):
         actor = f"user_{i % 3}"
         store.import_episode(_episode(f"ep_{i:02d}", f"Memory #{i}", actors=[actor]), None)
 
-    client = FakeMem0Client(envelope=False)
-    first = Mem0Writer.write_store(store, client)
-    second = Mem0Writer.write_store(store, client)
+    client = client_factory()
+    first = Mem0Writer.write_store(store, client, platform=platform)
+    second = Mem0Writer.write_store(store, client, platform=platform)
 
     assert first.added_episodes == 25
     assert second.added_episodes == 0
     assert second.skipped_idempotent == 25
-    assert len(client.items) == 25
+    assert _row_count(client) == 25
 
 
-def test_write_bundle_with_facts_opt_in(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("client_factory", "platform"),
+    [(OSSLikeMemory, False), (PlatformLikeMemoryClient, True)],
+)
+def test_write_bundle_with_facts_opt_in(
+    tmp_path: Path,
+    client_factory: type[OSSLikeMemory] | type[PlatformLikeMemoryClient],
+    platform: bool,
+) -> None:
     t = datetime(2026, 5, 10, 14, 30, 0, tzinfo=timezone.utc)
     fact = PortableFact(
         id="fact_1",
@@ -168,12 +188,14 @@ def test_write_bundle_with_facts_opt_in(tmp_path: Path) -> None:
     bundle = tmp_path / "facts.mem"
     BundleExporter().export(src, bundle)
 
-    client_default = FakeMem0Client()
-    r1 = Mem0Writer.write_bundle(bundle, client_default, user_id="u1")
+    client_default = client_factory()
+    r1 = Mem0Writer.write_bundle(bundle, client_default, user_id="u1", platform=platform)
     assert r1.added_episodes == 1 and r1.added_facts == 0
 
-    client_with_facts = FakeMem0Client()
-    r2 = Mem0Writer.write_bundle(bundle, client_with_facts, user_id="u1", include_facts=True)
+    client_with_facts = client_factory()
+    r2 = Mem0Writer.write_bundle(
+        bundle, client_with_facts, user_id="u1", include_facts=True, platform=platform
+    )
     assert r2.added_episodes == 1 and r2.added_facts == 1
     fact_call = client_with_facts.calls[1]
     assert fact_call["messages"] == "Alice prefers tea"
@@ -184,11 +206,21 @@ def test_write_bundle_with_facts_opt_in(tmp_path: Path) -> None:
     assert fact_call["metadata"]["claimClass"] == "inferred"
     assert fact_call["metadata"]["assertedBy"] == "agent:extractor"
 
-    r3 = Mem0Writer.write_bundle(bundle, client_with_facts, user_id="u1", include_facts=True)
+    r3 = Mem0Writer.write_bundle(
+        bundle, client_with_facts, user_id="u1", include_facts=True, platform=platform
+    )
     assert r3.added_episodes == 0 and r3.added_facts == 0 and r3.skipped_idempotent == 2
 
 
-def test_round_trip_bundle_to_mem0_and_back(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("client_factory", "platform"),
+    [(OSSLikeMemory, False), (PlatformLikeMemoryClient, True)],
+)
+def test_round_trip_bundle_to_mem0_and_back(
+    tmp_path: Path,
+    client_factory: type[OSSLikeMemory] | type[PlatformLikeMemoryClient],
+    platform: bool,
+) -> None:
     src = InMemoryStore(generator="test/1.0")
     src.import_episode(_episode("ep_rt_1", "Builds AI developer tools", metadata={"lang": "py"}), None)
     src.import_episode(_episode("ep_rt_2", "Allergic to peanuts", source_type="note"), None)
@@ -196,8 +228,8 @@ def test_round_trip_bundle_to_mem0_and_back(tmp_path: Path) -> None:
     bundle = tmp_path / "rt.mem"
     BundleExporter().export(src, bundle)
 
-    client = FakeMem0Client()
-    report = Mem0Writer.write_bundle(bundle, client)
+    client = client_factory()
+    report = Mem0Writer.write_bundle(bundle, client, platform=platform)
     assert report.added_episodes == 2
 
     round_tripped = Mem0Adapter.parse_episodes(client.get_all(filters={"user_id": "user_alice"}))
@@ -212,5 +244,5 @@ def test_round_trip_bundle_to_mem0_and_back(tmp_path: Path) -> None:
     assert by_portable_id["ep_rt_2"].details == "Allergic to peanuts"
     assert by_portable_id["ep_rt_2"].metadata["sourceType"] == "note"
 
-    again = Mem0Writer.write_bundle(bundle, client)
+    again = Mem0Writer.write_bundle(bundle, client, platform=platform)
     assert again.added_episodes == 0 and again.skipped_idempotent == 2

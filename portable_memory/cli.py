@@ -105,8 +105,9 @@ def _cmd_render(args: argparse.Namespace) -> int:
 def _cmd_push(args: argparse.Namespace) -> int:
     if args.target != "mem0":
         raise ValueError(f"unknown --to target: {args.target}")
+    use_platform = bool(args.platform or os.environ.get("MEM0_API_KEY"))
     try:
-        client = load_mem0_client(platform=args.platform)
+        client = load_mem0_client(platform=use_platform)
     except ImportError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -116,6 +117,7 @@ def _cmd_push(args: argparse.Namespace) -> int:
         user_id=args.user_id,
         agent_id=args.agent_id,
         include_facts=args.include_facts,
+        platform=use_platform,
     )
     parts = [f"{report.added_episodes} episodes"]
     if args.include_facts:
