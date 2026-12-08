@@ -8,6 +8,7 @@ Zero dependencies, works on the memory you can already get out of an assistant t
     mem ingest --from mem0    memories.json --out my-memory.mem
     mem ingest --from omp     omp-export/   --out my-memory.mem   # Open Memory Protocol export → .mem
     mem export --to omp my-memory.mem --out omp-export/           # .mem → OMP v0.6 interchange
+    mem push   --to mem0      my-memory.mem                     # .mem → mem0 store
     mem render   my-memory.mem --fence      # .mem → paste-ready text for Claude/Gemini import
     mem validate my-memory.mem              # checksums, structure, no injected files
     mem inspect  my-memory.mem              # manifest summary
@@ -25,7 +26,7 @@ from typing import Sequence
 from . import __version__
 from ._codec import format_timestamp
 from .adapters.claude import ClaudeAdapter
-from .adapters.mem0 import Mem0Adapter
+from .adapters.mem0 import Mem0Adapter, Mem0Writer, load_mem0_client
 from .adapters.omp import OMPAdapter
 from .adapters.openai import OpenAIAdapter
 from .adapters.transfer import TransferTextAdapter
@@ -98,6 +99,30 @@ def _cmd_render(args: argparse.Namespace) -> int:
     if args.fence:
         text = "```\n" + text + "```\n"
     sys.stdout.write(text)
+    return 0
+
+
+def _cmd_push(args: argparse.Namespace) -> int:
+    if args.target != "mem0":
+        raise ValueError(f"unknown --to target: {args.target}")
+    use_platform = bool(args.platform or os.environ.get("MEM0_API_KEY"))
+    try:
+        client = load_mem0_client(platform=use_platform)
+    except ImportError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    report = Mem0Writer.write_bundle(
+        args.bundle,
+        client,
+        user_id=args.user_id,
+        agent_id=args.agent_id,
+        include_facts=args.include_facts,
+        platform=use_platform,
+    )
+    parts = [f"{report.added_episodes} episodes"]
+    if args.include_facts:
+        parts.append(f"{report.added_facts} facts")
+    print(f"pushed {args.bundle} to mem0: {', '.join(parts)} added ({report.skipped_idempotent} skipped)")
     return 0
 
 
@@ -224,6 +249,15 @@ def _parser() -> argparse.ArgumentParser:
     render.add_argument("--fence", action="store_true", help="wrap in a ``` code fence")
     render.add_argument("--group", action="store_true", help="group entries under ## section headers")
     render.set_defaults(func=_cmd_render)
+
+    push = sub.add_parser("push", help=".mem bundle → external memory store")
+    push.add_argument("--to", dest="target", required=True, choices=("mem0",), help="target store (mem0)")
+    push.add_argument("bundle", help="bundle directory to push")
+    push.add_argument("--user-id", help="override mem0 user_id for pushed records")
+    push.add_argument("--agent-id", help="override mem0 agent_id for pushed records")
+    push.add_argument("--include-facts", action="store_true", help="also push PortableFact rows as text")
+    push.add_argument("--platform", action="store_true", help="use mem0.MemoryClient() (reads MEM0_API_KEY from env)")
+    push.set_defaults(func=_cmd_push)
 
     validate = sub.add_parser("validate", help="verify a bundle's integrity (L0)")
     validate.add_argument("bundle")

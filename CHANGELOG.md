@@ -8,6 +8,12 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ### Added
 
+- **mem0 writer & `mem push --to mem0`** (`portable_memory.adapters.Mem0Writer`): writes
+  episodes (and optionally `PortableFact` records via `include_facts=True`) from a `.mem`
+  bundle or `PortableMemoryStore` into an OSS `mem0.Memory` or platform `mem0.MemoryClient`
+  with `infer=False`, per-record `portable_id` deduplication, format 1.2 provenance metadata
+  (`claimClass`, `assertedBy`), and optional lazy `[mem0]` extra requiring `mem0ai` 2.x
+  (`mem0ai>=2,<3`); `--platform` or `MEM0_API_KEY` selects the hosted `MemoryClient`. (#30)
 - **Open Memory Protocol adapter** (`portable_memory.adapters.omp`, `mem export --to omp`,
   `mem ingest --from omp`) — a `.mem` bundle as an OMP editors'-draft-v0.6 interchange export
   and back, without loss: every record is one OMP memory whose body is the record's canonical

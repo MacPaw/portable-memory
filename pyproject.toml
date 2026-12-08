@@ -32,6 +32,7 @@ dependencies = []
 
 [project.optional-dependencies]
 signing = ["cryptography>=41"]
+mem0 = ["mem0ai>=2,<3"]
 dev = ["pytest>=7", "jsonschema>=4", "cryptography>=41"]
 
 [project.scripts]
