@@ -35,6 +35,8 @@ RFC-0001 (scopes & visibility) stays Draft, targeted at format 1.3.
 - **`RELEASING.md`** — the same-day Homebrew route (`brew bump-formula-pr` cannot see a PyPI upload
   younger than a day; finish the bump it leaves in the tap checkout by hand), `gh release create` as the
   command-line path, and release notes with absolute links.
+- **Governance** — Oleksii Nezhyborets ([@nezhyborets](https://github.com/nezhyborets)) joins as the second
+  maintainer; see [`MAINTAINERS.md`](MAINTAINERS.md).
 
 ## [0.4.0] - 2026-12-02
 
