@@ -6,6 +6,14 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+Two adapters and the first outside contribution. The Open Memory Protocol adapter makes a
+`.mem` bundle an OMP editors'-draft-v0.6 interchange export and back, byte for byte, and the
+mem0 writer (`mem push --to mem0`) closes the loop MemShift asked for, contributed from outside
+MacPaw. The on-disk format stays **1.2.0**: every 1.0, 1.1 and 1.2 bundle remains valid.
+RFC-0001 (scopes & visibility) stays Draft, targeted at format 1.3.
+
 ### Added
 
 - **mem0 writer & `mem push --to mem0`** (`portable_memory.adapters.Mem0Writer`): writes
@@ -205,7 +213,8 @@ to match the Swift SDK's release of the same day.
 - **Untrusted-input hardening** — path-traversal + symlink-escape rejection, unlisted-file
   rejection, and a per-file size bound (`MemLimits`).
 
-[Unreleased]: https://github.com/MacPaw/portable-memory/compare/0.4.0...HEAD
+[Unreleased]: https://github.com/MacPaw/portable-memory/compare/0.5.0...HEAD
+[0.5.0]: https://github.com/MacPaw/portable-memory/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/MacPaw/portable-memory/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/MacPaw/portable-memory/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/MacPaw/portable-memory/compare/0.1.2...0.2.0
