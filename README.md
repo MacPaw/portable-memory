@@ -121,10 +121,10 @@ episodes += ClaudeAdapter.parse_episodes([                                      
 ])
 ```
 
-**Open Memory Protocol.** A `.mem` bundle is also an [OMP](https://openmemoryprotocol.org) (editors' draft v0.6) interchange export, and an OMP export is a `.mem` bundle — in both directions without loss:
+**Open Memory Protocol.** A `.mem` bundle is also an [OMP](https://openmemoryprotocol.org) (editors' draft v0.6.1) export, and an OMP export is a `.mem` bundle — in both directions without loss:
 
 ```bash
-mem export --to omp my-memory.mem --out omp-export/   # every record → one OMP memory (JSON body + body_schema), tombstones included
+mem export --to omp my-memory.mem --out omp-export/ --origin store:<uuid>   # every record → one OMP memory (JSON body + body_schema), tombstones included
 mem ingest --from omp omp-export/ --out my-memory.mem # OMP memories back to their records; foreign ones become episodes
 ```
 
