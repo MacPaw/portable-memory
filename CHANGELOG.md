@@ -33,6 +33,16 @@ independent of the on-disk **format** version (`format` in the manifest).
   `mem render` and `mem push` printed as a traceback. `BundleImporter` now raises a `ValueError`
   that carries the same diagnosis, and the command exits 2 with the message.
 
+### Specification
+
+- **RFC-0004** *Digest-addressed tombstones* (#46) opened for comment in
+  [`Spec/rfcs/`](Spec/rfcs/0004-digest-addressed-tombstones.md): a tombstone may name its target
+  by a salted or keyed digest of the record's identity or text, carried inside the existing
+  `targetID`, so that an erasure record need not publish what it erased. Target format 1.3, no
+  schema change; comment period to 2027-01-18. Spec §5 points at it as proposed, not yet
+  normative. A test recomputes the draft's vectors and pins its compatibility claim: this SDK,
+  a 1.2 reader, stores and forwards such a tombstone byte for byte, signed or not.
+
 ## [0.5.0] - 2026-12-08
 
 Two adapters and the first outside contribution. The Open Memory Protocol adapter makes a
