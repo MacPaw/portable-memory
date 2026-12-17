@@ -8,7 +8,8 @@ clarifications, and conformance fixtures.
 
 - **Implement the spec** in another language. The format is defined by
   [`Spec/portable-memory-spec.md`](Spec/portable-memory-spec.md) and the language-neutral
-  [`Schemas/`](Schemas); you don't need this Python SDK to interoperate.
+  [`Schemas/`](Schemas); you don't need this Python SDK to interoperate. Start from
+  [`Conformance/minimal/`](Conformance/minimal): a valid bundle in 50 lines, no SDK.
 - **Write an adapter** that maps another vendor's export into the model (see
   `portable_memory/adapters/mem0.py` for the pattern — map what's modeled, keep the rest
   in `ext`/`metadata` so a later export stays lossless).
