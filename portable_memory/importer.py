@@ -26,6 +26,7 @@ from enum import Enum
 from typing import Iterable, Sequence
 
 from ._codec import from_wire, to_line
+from ._manifest_diagnostics import manifest_error
 from .format import BundlePath, MemKind, MemLimits, MemManifest
 from .hashing import sha256_hex
 from .interop import ext_key, extract_episode_ext, extract_ext
@@ -133,7 +134,12 @@ class BundleImporter:
         manifest_data = self._read_bytes(manifest_path)
         if manifest_data is None:
             raise MemImportError.manifest_missing(manifest_path)
-        manifest = from_wire(MemManifest, json.loads(manifest_data))
+        try:
+            manifest = from_wire(MemManifest, json.loads(manifest_data))
+        except Exception as exc:
+            # Say what the validator would say, instead of a bare TypeError naming Python
+            # arguments (missing fields) or a JSON position (bad syntax).
+            raise ValueError(manifest_error(manifest_data)) from exc
         if trusted_keys:
             self._verify_manifest_signature(bundle_dir, manifest_data, trusted_keys)
         self._verify_checksums(bundle_dir, manifest)
