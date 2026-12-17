@@ -1,6 +1,7 @@
 """Bundle validation — the L0 conformance check and a pre-flight any adopter can run.
 
-Validates a ``.mem`` bundle WITHOUT importing it: the manifest parses, the major format
+Validates a ``.mem`` bundle WITHOUT importing it: the manifest parses (and when it does not,
+the issues name every missing, mistyped or out-of-range field), the major format
 matches, every listed file resolves safely and matches its checksum + byte count, no
 unlisted data files were injected under ``items/``/``audit``/``embeddings``, and every
 known-kind stream decodes. Optionally it also checks AUTHENTICITY — when ``trusted_keys``
@@ -17,6 +18,7 @@ import os
 from dataclasses import dataclass, field
 
 from ._codec import from_wire
+from ._manifest_diagnostics import manifest_issues
 from .format import BundlePath, MemFormat, MemKind, MemLimits, MemManifest
 from .hashing import sha256_hex
 from .records import (
@@ -100,11 +102,12 @@ class BundleValidator:
             return ValidationResult(manifest=None, issues=["manifest.json missing"])
 
         # A malformed manifest — bad JSON, missing/typed-wrong fields, unknown enum value —
-        # all funnel into a single "does not parse" issue, matching Swift's decode guard.
+        # ends validation here. The issues name what is wrong, each starting with
+        # "manifest.json does not parse"; Swift's decode guard reports the same text.
         try:
             manifest = from_wire(MemManifest, json.loads(manifest_bytes))
         except Exception:
-            return ValidationResult(manifest=None, issues=["manifest.json does not parse"])
+            return ValidationResult(manifest=None, issues=manifest_issues(manifest_bytes))
 
         # Major-version compatibility: only the leading component of the semantic version
         # gates readability. A differing minor/patch is forward/backward compatible.
