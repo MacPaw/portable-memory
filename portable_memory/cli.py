@@ -25,12 +25,14 @@ from typing import Sequence
 
 from . import __version__
 from ._codec import format_timestamp
+from ._manifest_diagnostics import PREFIX as MANIFEST_PREFIX
 from .adapters.claude import ClaudeAdapter
 from .adapters.mem0 import Mem0Adapter, Mem0Writer, load_mem0_client
 from .adapters.omp import OMPAdapter
 from .adapters.openai import OpenAIAdapter
 from .adapters.transfer import TransferTextAdapter
 from .exporter import BundleExporter
+from .format import MemFormat
 from .importer import BundleImporter, MemImportError
 from .inmemory import InMemoryStore
 from .records import PortableEpisode
@@ -126,6 +128,13 @@ def _cmd_push(args: argparse.Namespace) -> int:
     return 0
 
 
+def _manifest_hint(issues: Sequence[str]) -> None:
+    """When the manifest itself is the problem, say where it is defined."""
+    if any(issue.startswith(MANIFEST_PREFIX) for issue in issues):
+        print(f"  hint: spec §3 defines the manifest and Schemas/manifest.schema.json lists its "
+              f"required fields — {MemFormat.SPEC_URL}#3-the-manifest", file=sys.stderr)
+
+
 def _cmd_validate(args: argparse.Namespace) -> int:
     result = BundleValidator().validate(args.bundle)
     if result.ok:
@@ -136,6 +145,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     print(f"FAIL  {args.bundle} — {len(result.issues)} issue(s):", file=sys.stderr)
     for issue in result.issues:
         print(f"  - {issue}", file=sys.stderr)
+    _manifest_hint(result.issues)
     return 1
 
 
@@ -146,6 +156,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
         print(f"error: no readable manifest at {args.bundle}", file=sys.stderr)
         for issue in result.issues:
             print(f"  - {issue}", file=sys.stderr)
+        _manifest_hint(result.issues)
         return 1
     print(f"bundle:      {args.bundle}")
     print(f"format:      {m.format}")

@@ -16,6 +16,23 @@ independent of the on-disk **format** version (`format` in the manifest).
   compares it to the fixture byte for byte, and validates, imports and re-exports it; the Swift
   suite does the same with the fixture. Linked from `IMPLEMENTATIONS.md` and `CONTRIBUTING.md`.
 
+### Changed
+
+- **`BundleValidator` names what is wrong with a manifest.** A manifest that does not parse used
+  to yield the single issue `manifest.json does not parse`. It now lists every problem the
+  validator can name — missing required fields, fields of the wrong JSON type, and a `format`,
+  `conformanceLevel`, `exportMode` or timestamp outside what spec §3 allows — each still starting
+  with `manifest.json does not parse`, so code that matches on that text keeps working. The Swift
+  SDK reports the same issues in the same words, pinned by the new shared vectors
+  `Conformance/vectors/manifest-diagnostics.json`. `mem validate` and `mem inspect` add a pointer
+  to spec §3.
+
+### Fixed
+
+- **Importing a bundle whose manifest lacks required fields raised a bare `TypeError`**, which
+  `mem render` and `mem push` printed as a traceback. `BundleImporter` now raises a `ValueError`
+  that carries the same diagnosis, and the command exits 2 with the message.
+
 ## [0.5.0] - 2026-12-08
 
 Two adapters and the first outside contribution. The Open Memory Protocol adapter makes a
