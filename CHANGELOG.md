@@ -6,6 +6,16 @@ independent of the on-disk **format** version (`format` in the manifest).
 
 ## [Unreleased]
 
+### Added
+
+- **`Conformance/minimal/`** — a valid bundle from 50 lines of standard-library Python
+  (`minimal_bundle.py`, no SDK), with a README on what a writer has to get right, native kinds
+  versus a kind of your own, tombstones, and the mistakes found in other projects' exporters.
+  Its output is the new fixture `Conformance/fixtures/minimal-1.2.mem` (one episode, one
+  vendor-kind record, one tombstone): the suite runs the script with site-packages disabled,
+  compares it to the fixture byte for byte, and validates, imports and re-exports it; the Swift
+  suite does the same with the fixture. Linked from `IMPLEMENTATIONS.md` and `CONTRIBUTING.md`.
+
 ### Changed
 
 - **`BundleValidator` names what is wrong with a manifest.** A manifest that does not parse used
