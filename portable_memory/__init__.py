@@ -67,6 +67,7 @@ from .signing import (  # noqa: E402
     PortableSigningKey,
     PortableVerifyingKey,
 )
+from ._archive import MemArchiveError  # noqa: E402
 from .validator import BundleValidator, ValidationResult  # noqa: E402
 from .exporter import BundleExporter  # noqa: E402
 from .importer import BundleImporter, MemImportError  # noqa: E402
@@ -86,5 +87,5 @@ __all__ = [
     "PortableMemoryStore", "StoreInfo", "InMemoryStore",
     "PortableSigning", "PortableSigningKey", "PortableVerifyingKey",
     "BundleValidator", "ValidationResult",
-    "BundleExporter", "BundleImporter", "MemImportError",
+    "BundleExporter", "BundleImporter", "MemImportError", "MemArchiveError",
 ]

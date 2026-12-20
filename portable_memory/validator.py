@@ -5,7 +5,8 @@ the issues name every missing, mistyped or out-of-range field), the major format
 matches, every listed file resolves safely and matches its checksum + byte count, no
 unlisted data files were injected under ``items/``/``audit``/``embeddings``, and every
 known-kind stream decodes. Optionally it also checks AUTHENTICITY — when ``trusted_keys``
-is non-empty, a valid ``manifest.sig`` signed by one of those keys is required.
+is non-empty, a valid ``manifest.sig`` signed by one of those keys is required. The bundle
+may be a folder or a ZIP archive of one.
 
 Faithful port of the Swift ``BundleValidator`` (``BundleValidator.swift``): it collects
 every issue rather than throwing on the first, so a caller sees the full picture in one
@@ -17,6 +18,7 @@ import json
 import os
 from dataclasses import dataclass, field
 
+from ._archive import MemArchiveError, open_bundle
 from ._codec import from_wire
 from ._manifest_diagnostics import manifest_issues
 from .format import BundlePath, MemFormat, MemKind, MemLimits, MemManifest
@@ -85,12 +87,27 @@ class BundleValidator:
         bundle: str | os.PathLike,
         trusted_keys: list[PortableVerifyingKey] = (),
     ) -> ValidationResult:
-        """Validate the bundle rooted at ``bundle``.
+        """Validate the bundle at ``bundle`` — a bundle folder, or a ZIP archive of one.
 
         When ``trusted_keys`` is non-empty, a valid ``manifest.sig`` signed by one of those
         keys is also required (authenticity); otherwise only integrity (checksums, byte
         counts, no unlisted files, decodability) is checked.
+
+        An archive is unpacked into a private temporary folder for the length of the call
+        (see ``_archive.py``); one that cannot be unpacked safely is a single issue saying why.
         """
+        try:
+            with open_bundle(bundle) as folder:
+                return self._validate_folder(folder, trusted_keys)
+        except MemArchiveError as exc:
+            return ValidationResult(manifest=None, issues=[str(exc)])
+
+    def _validate_folder(
+        self,
+        bundle: str | os.PathLike,
+        trusted_keys: list[PortableVerifyingKey] = (),
+    ) -> ValidationResult:
+        """Validate the bundle folder ``bundle``."""
         issues: list[str] = []
         root = os.fspath(bundle)
 

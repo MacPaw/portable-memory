@@ -31,6 +31,8 @@ mem render   my-memory.mem --fence  # paste-ready text for Claude's or Gemini's 
 
 Same text in, **byte-identical** bundle out — in Python *and* Swift ([`Conformance/fixtures/transfer/`](Conformance/fixtures/transfer) is the proof). Paste the same export twice and it merges instead of duplicating (ids are content-derived). Also: `mem ingest --from openai conversations.json` (the ChatGPT data export), `--from claude ~/.claude/memory` (memory files), `--from mem0 memories.json`, and `mem push --to mem0 my-memory.mem` (with `pip install "portable-memory[mem0]"`).
 
+Handed a `.zip` instead of a folder? Every command that reads a bundle reads a ZIP archive of one: `mem validate my-memory.zip`.
+
 > **This is the Python reference SDK.** The format itself is language-neutral (see [`Spec/`](Spec) + [`Schemas/`](Schemas)). Its sibling, the **Swift** reference SDK, lives at **[github.com/MacPaw/portable-memory-swift](https://github.com/MacPaw/portable-memory-swift)** — both implementations write byte-identical bundles and share the exact same on-disk format, spec, schemas, and conformance fixture.
 
 ---
@@ -108,6 +110,8 @@ result   = BundleValidator().validate("mybundle.mem")             # L0 check
 ```
 
 The core is **pure standard library** — `json`, `hashlib`, `dataclasses`, `os`. There is nothing to `await`: the Swift SDK is `async` only for actor isolation of its store, whereas this SDK does local file I/O synchronously, so the whole API is plain synchronous calls. The merge semantics — ordering, integrity checks, tombstone no-resurrection guard, byte-for-byte serialization — are identical.
+
+`validate`, `import_bundle` and `OMPAdapter.to_omp` take a bundle folder or a **ZIP archive** of one, with the bundle at the archive's top level or in its single top-level folder. The archive is unpacked into a private temporary folder for the length of the call, within `MemLimits` (10,000 entries, 256 MiB per entry, 1 GiB in all); one with a path that could leave that folder (`..`, absolute), a symbolic link or an encrypted entry is refused with a `MemArchiveError` that says why. Exporters write folders.
 
 Ingest another vendor's export with an adapter (mem0, ChatGPT, Claude and the Open Memory Protocol ship in the box):
 

@@ -58,6 +58,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from .._archive import open_bundle
 from .._codec import canonical_json, format_timestamp, from_wire, parse_timestamp, to_line
 from ..exporter import BundleExporter
 from ..format import IMPORT_ORDER, BundlePath, MemKind, MemLimits, MemManifest
@@ -175,12 +176,24 @@ class OMPAdapter:
         origin: str | None = None,
         exported_at: datetime | None = None,
     ) -> OMPExportReport:
-        """Write the bundle at ``bundle_dir`` as an OMP export under ``out_dir``.
+        """Write the bundle at ``bundle_dir`` — a bundle folder, or a ZIP archive of one — as
+        an OMP export under ``out_dir``.
 
         ``origin`` names the exporting store (OMP's half of a memory's global key); the
         default is ``portable-memory:<generator>``. ``exported_at`` defaults to the bundle's
         own ``createdAt``, so the same bundle always yields the same export.
         """
+        with open_bundle(bundle_dir) as folder:
+            return OMPAdapter._to_omp(folder, out_dir, origin=origin, exported_at=exported_at)
+
+    @staticmethod
+    def _to_omp(
+        bundle_dir: str,
+        out_dir: str | os.PathLike,
+        *,
+        origin: str | None,
+        exported_at: datetime | None,
+    ) -> OMPExportReport:
         root = os.fspath(bundle_dir)
         result = BundleValidator().validate(root)
         if not result.ok or result.manifest is None:
@@ -189,7 +202,7 @@ class OMPAdapter:
         origin = origin or f"portable-memory:{manifest.generator}"
         stamp = format_timestamp(exported_at or manifest.created_at)
 
-        memories, counts = OMPAdapter.memory_objects(root, manifest=manifest, origin=origin)
+        memories, counts = OMPAdapter._memory_objects(root, manifest=manifest, origin=origin)
         lines = ("\n".join(canonical_json(m) for m in memories) + "\n").encode("utf-8") if memories else b""
         checksums = (f"{sha256_hex(lines)}  {MEMORIES_FILE}\n").encode("utf-8")
         media_types = sorted({m["media_type"] for m in memories})
@@ -241,7 +254,18 @@ class OMPAdapter:
     ) -> tuple[list[dict[str, Any]], dict[str, int]]:
         """The OMP memory objects of a bundle (tombstones first, then kinds in import
         order, each in bundle line order) and a count per kind. Pure apart from reading
-        the bundle's files; the bundle is assumed valid (see :meth:`to_omp`)."""
+        the bundle's files; the bundle — a folder, or a ZIP archive of one — is assumed
+        valid (see :meth:`to_omp`)."""
+        with open_bundle(bundle_dir) as folder:
+            return OMPAdapter._memory_objects(folder, manifest=manifest, origin=origin)
+
+    @staticmethod
+    def _memory_objects(
+        bundle_dir: str,
+        *,
+        manifest: MemManifest | None,
+        origin: str | None,
+    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
         root = os.fspath(bundle_dir)
         if manifest is None:
             with open(os.path.join(root, "manifest.json"), "rb") as fh:
