@@ -52,7 +52,7 @@ standard-library Python.
 ## Adapters shipped in the reference SDKs
 
 Two-way for mem0 (`Mem0Adapter` ingest, `Mem0Writer` / `mem push --to mem0` push, `pip install
-"portable-memory[mem0]"), and one-way ingest into `.mem` for the ChatGPT data export
+"portable-memory[mem0]"`), and one-way ingest into `.mem` for the ChatGPT data export
 (`conversations.json` and saved memories), Claude memory files, and the pasted memory-transfer
 text that ChatGPT, Claude and Gemini exchange (`mem paste`). Each adapter keeps the source's own
 fields in namespaced `metadata` so a later export stays lossless.
