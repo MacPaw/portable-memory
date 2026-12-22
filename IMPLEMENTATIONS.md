@@ -45,10 +45,14 @@ An independent implementation in any language is the contribution this project m
 [`Conformance/minimal/`](Conformance/minimal): a valid bundle from 50 lines of
 standard-library Python.
 
+| Implementation | Language | Role | Conformance | Notes |
+|---|---|---|---|---|
+| [1OF1Research/portable-memory-rs](https://github.com/1OF1Research/portable-memory-rs) | Rust (edition 2021) | Independent implementation: canonical JSON core, bundle integrity, Ed25519 signature verification | L0 surface only (see Notes); L1 and L2 not claimed | Shown against the proposal's own published conformance data at commit `3ab2b418b5dedb5b00f21fac598df7b2a01f5788`, run by 1OF1 Research on 2026-12-20: 26/26 canonical-JSON golden vectors matched (canonical bytes and SHA-256); 5/5 published fixture bundles fully green (112 harness checks passed, 0 failed — CHECKSUMS, manifest agreement, bundleDigest recomputation, per-line canonical round-trip); the signed fixture verified under the published test key and a one-byte tamper refused. Store-level import/merge (§3.2 ext split/merge, §4.1 merge) and deletion propagation (§5 tombstones) are not yet implemented, so no L1 or L2 claim is made. Harness output: `slice-1-harness-2026-12-20.txt` in the linked repository. |
+
 ## Adapters shipped in the reference SDKs
 
 Two-way for mem0 (`Mem0Adapter` ingest, `Mem0Writer` / `mem push --to mem0` push, `pip install
-"portable-memory[mem0]"`), and one-way ingest into `.mem` for the ChatGPT data export
+"portable-memory[mem0]"), and one-way ingest into `.mem` for the ChatGPT data export
 (`conversations.json` and saved memories), Claude memory files, and the pasted memory-transfer
 text that ChatGPT, Claude and Gemini exchange (`mem paste`). Each adapter keeps the source's own
 fields in namespaced `metadata` so a later export stays lossless.
