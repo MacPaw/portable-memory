@@ -1,59 +1,68 @@
-"""Open Memory Protocol (OMP) adapter — a ``.mem`` bundle as an OMP interchange export, and
-an OMP export as a ``.mem`` bundle.
+"""Open Memory Protocol (OMP) adapter: a ``.mem`` bundle as an OMP export, and an OMP export
+as a ``.mem`` bundle.
 
-OMP (https://openmemoryprotocol.org, editors' draft v0.6 of 2026-11-09) is a protocol for
-moving memory between agent systems. Its unit is one generic **memory object**: a
-rigorous metadata schema plus an opaque body of any MIME type. Portable Memory's unit is a
-typed record (episode, entity, edge, fact, …) with a JSON Schema per kind. The two fit
-together without loss:
+OMP (https://openmemoryprotocol.org, editors' draft v0.6.1 of 2026-11-25) is a protocol for
+moving memory between agent systems. Its unit is one generic **memory object**: a metadata
+schema plus an opaque body of any media type. Portable Memory's unit is a typed record
+(episode, entity, edge, fact, ...) with a JSON Schema per kind. The two fit together without
+loss:
 
-* **``.mem`` → OMP.** Every record of every kind becomes one OMP memory whose ``body`` is
-  the record's canonical bundle line under ``media_type: application/json`` and whose
-  ``body_schema`` names the kind's JSON Schema — so an OMP receiver that does not know the
-  kind still carries it intact, and one that does can decode it. The OMP-level fields are
-  *derived* from the record (identity, timestamps, tags, provenance, evidence, links), so
-  a reader that only speaks OMP still sees who stands behind a claim, what it rests on and
-  what it supersedes. Tombstones travel as OMP tombstone objects (anti-resurrection).
-* **OMP → ``.mem``.** A memory that carries a Portable Memory ``body_schema`` is decoded back
-  into its native record, foreign body fields included (``ext``, RFC-0002); any other
-  memory — a markdown note, a claim, a document — becomes an **episode** whose ``details``
-  is the body, with the memory's own provenance mapped onto RFC-0003's ``claimClass`` /
-  ``assertedBy`` and the whole OMP object kept under ``ext.omp`` so a later export restores
-  it under its original ``origin`` + ``identifier`` (OMP I-8). OMP tombstones become
-  Portable Memory tombstones and are applied before any record.
+* **``.mem`` to OMP.** Every record of every kind becomes one OMP memory whose ``body`` is the
+  record's canonical bundle line under ``media_type: application/json`` and whose
+  ``body_schema`` names the kind's JSON Schema. A receiver that does not know the kind still
+  carries it intact, and one that does can decode it. The OMP fields are *derived* from the
+  record (identity, timestamps, tags, provenance, links), so a reader that only speaks OMP
+  still sees who stands behind a claim, what it rests on and what it supersedes. Tombstones
+  travel as OMP tombstone records (section 3.3.4), so nothing deleted comes back.
+* **OMP to ``.mem``.** A memory that carries a Portable Memory ``body_schema`` is decoded back
+  into its native record, foreign body fields included (``ext``, RFC-0002). Any other memory
+  (a markdown note, a claim, a document) becomes an **episode** whose ``details`` is the body,
+  with the memory's provenance mapped onto RFC-0003's ``claimClass`` / ``assertedBy`` and the
+  whole OMP object kept under ``ext.omp``, so a later export restores it under its original
+  ``origin``, ``identifier`` and ``rev``. OMP tombstones become Portable Memory tombstones and
+  apply before any record. Both export forms of v0.6.1 are read (bundle and inline), and so is
+  the v0.6 layout this adapter wrote before.
 
 Shape decisions, in the order a reviewer will ask about them:
 
-* ``identifier`` is ``<kind>:<id>`` — unique within an export even if two kinds share an id
-  string, and reversible. Id-less kinds use the RFC-0002 sidecar key (the SHA-256 of the
-  canonical native line). Tombstones use the target's pair.
+* ``identifier`` MUST be a lowercase UUID. A record's is the name-based UUID (RFC 9562,
+  version 5) of ``<kind>:<id>`` in the Portable Memory namespace (:data:`UUID_NAMESPACE`), so
+  it is the same on every export and in both SDKs; ``portablememory.id`` keeps ``<kind>:<id>``.
+  Id-less kinds use the RFC-0002 sidecar key (the SHA-256 of the canonical native line).
+* ``rev`` is the first 16 hex digits of the memory's ``checksum``: the same content always has
+  the same ``rev``, and a changed record gets a new one.
+* ``checksum`` follows section 1.2 (identifier, version, created_at, updated_at and
+  media_type, each followed by ``0x0A``, then the body bytes; ``sha256:<hex>``).
 * ``created_at`` is when the Portable Memory system recorded the record (``ingestionTime``,
-  ``createdAt``, ``updatedAt`` for entities); records with no timestamp of their own take
-  the bundle's ``createdAt``. ``valid_from`` / ``valid_until`` carry the bi-temporal
+  ``createdAt``, ``updatedAt`` for entities); records with no timestamp of their own take the
+  bundle's ``createdAt``. ``valid_from`` / ``valid_until`` carry the bi-temporal
   ``eventTime`` / ``tValidFrom`` / ``tValidTo``.
-* ``checksum`` follows the v0.6 proposal U-1 (identifier, version, created_at, updated_at
-  and media_type each followed by ``0x0A``, then the body bytes; ``sha256:<hex>``).
-* ``provenance`` is one contributor built from ``assertedBy`` (``user:`` → human, ``agent:``
-  and ``model:`` → agent, ``system:`` → system); ``claimClass`` chooses the evidence
-  ``relation`` (asserted → stated, observed, inferred, merged → derived) and rides along as
+* ``provenance`` is one contributor built from ``assertedBy`` (``user:`` is human, ``agent:``
+  and ``model:`` are agents, ``system:`` is a system). What a fact or an edge rests on is a
+  ``supported_by`` link per evidence episode, with ``claimClass`` as the link's
+  ``portablememory.relation`` (asserted: stated, observed, inferred, merged: derived) and as
   the tag ``claim:<class>``. ``mergedFrom`` becomes ``derived_from`` links; ``supersededBy``
-  becomes a ``supersedes`` link on the superseding record when it is in the same export.
-* The kind of memory travels in ``tags`` (``kind:<kind>``), as v0.6 wants, never in
-  ``media_type``.
-* The export is a directory: ``manifest.json`` (the fields v0.6 §3.5.1 depends on, plus
-  ``portablememory.*`` extension fields), ``memories.jsonl`` (one memory per line,
-  tombstones first) and ``CHECKSUMS`` (``sha256sum`` format over the data files, hashed
-  into ``manifest.json`` as ``portablememory.checksums_digest``).
+  becomes a ``supersedes`` link on the superseding record. A link to a record that is not in
+  the export says ``dangling: true`` (section 4.3).
+* The kind travels in ``tags`` (``kind:<kind>``), never in ``media_type``.
+* ``origin`` names a store, never a product (section 4.1). Pass the store's own
+  ``store:<uuid>``; without one the adapter derives one from the bundle's generator and says
+  so in the report, because two stores of one product would then share it.
+* The export is a bundle directory: ``manifest.json`` listing its record files in ``files``
+  (path, kind, count and checksum each), ``tombstones.jsonl`` first when there are any, then
+  ``memories.jsonl``.
 
 Adapters in this SDK are otherwise pure functions over bytes; this one reads and writes
-directories because both formats are directories. It validates the bundle before reading
-it and verifies ``CHECKSUMS`` before importing an OMP export.
+directories because both formats are directories. It validates the bundle before reading it,
+and checks every listed file's count and checksum before importing an OMP export.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -86,21 +95,27 @@ from ..records import (
 from ..tombstone import DerivedRefs, Tombstone, TombstoneOp
 from ..validator import BundleValidator
 
-__all__ = ["OMPAdapter", "OMPExportReport", "OMPImportReport", "omp_checksum"]
+__all__ = ["OMPAdapter", "OMPExportReport", "OMPImportReport", "UUID_NAMESPACE", "omp_checksum", "omp_identifier"]
 
-#: The OMP editors' draft this adapter writes and reads.
-PROTOCOL_VERSION = "0.6"
+#: The OMP editors' draft this adapter writes.
+PROTOCOL_VERSION = "0.6.1"
 #: ``body_schema`` prefix: the ``$id`` of every ``Schemas/<kind>.schema.json``.
 SCHEMA_BASE = "https://macpaw.github.io/portable-memory/schemas/"
+#: Namespace of every name-based UUID this adapter derives (RFC 9562 version 5 of the
+#: Portable Memory home page in the URL namespace).
+UUID_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://macpaw.github.io/portable-memory/")
 MEMORIES_FILE = "memories.jsonl"
+TOMBSTONES_FILE = "tombstones.jsonl"
 MANIFEST_FILE = "manifest.json"
+#: The v0.6 layout's integrity file, still read on import.
 CHECKSUMS_FILE = "CHECKSUMS"
-#: Extension-field prefix (v0.6 I-21: dot-separated, names the defining system).
+#: Extension-field prefix (dot-separated, names the defining system).
 EXT = "portablememory."
+#: The extension field that keeps a record's ``<kind>:<id>``.
+EXT_ID = EXT + "id"
 #: The ``ext`` key under which a foreign OMP memory keeps its original object on an episode.
 EXT_OMP = "omp"
 _JSON = "application/json"
-_TEXT = "text/plain"
 #: A kind name read from an OMP export becomes a stream name (``items/<kind>.jsonl``) on
 #: export, so only a plain identifier is accepted; anything else is a foreign memory.
 _KIND_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
@@ -136,7 +151,7 @@ _CLAIM = {v: k for k, v in _RELATION.items()}
 _CONTRIBUTOR_KIND = {"user": "human", "agent": "agent", "model": "agent", "system": "system"}
 #: OMP contributor ``kind`` → RFC-0003 principal type.
 _PRINCIPAL_TYPE = {"human": "user", "agent": "agent", "system": "system"}
-#: v0.6 U-10 tombstone ``reason`` vocabulary (closed; no free text).
+#: Tombstone ``reason`` vocabulary (section 3.3.4; closed, no free text).
 _TOMBSTONE_REASONS = frozenset({"user_request", "legal", "retention_expiry", "error"})
 
 
@@ -148,7 +163,7 @@ class OMPExportReport:
     memories: int = 0
     tombstones: int = 0
     counts: dict[str, int] = field(default_factory=dict)
-    checksums_digest: str = ""
+    warnings: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -156,6 +171,9 @@ class OMPImportReport:
     """What :meth:`OMPAdapter.from_omp` read and wrote."""
     out_dir: str
     origin: str | None = None
+    #: ``bundle`` or ``inline`` (v0.6.1), or ``v0.6`` for the layout this adapter wrote before.
+    form: str = "bundle"
+    protocol_version: str | None = None
     native: dict[str, int] = field(default_factory=dict)   # kind → records decoded back
     foreign: int = 0                                        # memories mapped onto episodes
     passthrough: int = 0
@@ -166,7 +184,7 @@ class OMPImportReport:
 # ── ``.mem`` → OMP ───────────────────────────────────────────────────────────────────────
 
 class OMPAdapter:
-    """Two-way mapping between ``.mem`` bundles and OMP v0.6 interchange exports."""
+    """Two-way mapping between ``.mem`` bundles and OMP v0.6.1 exports."""
 
     @staticmethod
     def to_omp(
@@ -177,11 +195,12 @@ class OMPAdapter:
         exported_at: datetime | None = None,
     ) -> OMPExportReport:
         """Write the bundle at ``bundle_dir`` — a bundle folder, or a ZIP archive of one — as
-        an OMP export under ``out_dir``.
+        an OMP export (bundle form) under ``out_dir``.
 
-        ``origin`` names the exporting store (OMP's half of a memory's global key); the
-        default is ``portable-memory:<generator>``. ``exported_at`` defaults to the bundle's
-        own ``createdAt``, so the same bundle always yields the same export.
+        ``origin`` names the exporting store, OMP's half of a memory's global key: pass the
+        store's own ``store:<uuid>``. Without one, it is derived from the bundle's generator
+        (:func:`derived_origin`) and the report carries a warning. ``exported_at`` defaults to
+        the bundle's own ``createdAt``, so the same bundle always gives the same export.
         """
         with open_bundle(bundle_dir) as folder:
             return OMPAdapter._to_omp(folder, out_dir, origin=origin, exported_at=exported_at)
@@ -199,29 +218,36 @@ class OMPAdapter:
         if not result.ok or result.manifest is None:
             raise ValueError("bundle fails validation: " + "; ".join(result.issues))
         manifest = result.manifest
-        origin = origin or f"portable-memory:{manifest.generator}"
+        warnings: list[str] = []
+        if not origin:
+            origin = derived_origin(manifest.generator)
+            warnings.append(f'origin was derived from the generator name "{manifest.generator}"; '
+                            "pass the store's own origin so two stores of one product do not collide")
         stamp = format_timestamp(exported_at or manifest.created_at)
 
-        memories, counts = OMPAdapter._memory_objects(root, manifest=manifest, origin=origin)
-        lines = ("\n".join(canonical_json(m) for m in memories) + "\n").encode("utf-8") if memories else b""
-        checksums = (f"{sha256_hex(lines)}  {MEMORIES_FILE}\n").encode("utf-8")
-        media_types = sorted({m["media_type"] for m in memories})
+        memories, tombstones, counts = OMPAdapter._memory_objects(root, manifest=manifest, origin=origin)
+        out = os.fspath(out_dir)
+        os.makedirs(out, exist_ok=True)
+        files: list[dict[str, Any]] = []
+        # Tombstones first, so a receiver that applies files in order never restores a memory.
+        if tombstones:
+            files.append(_write_records(out, TOMBSTONES_FILE, "tombstones", tombstones))
+        files.append(_write_records(out, MEMORIES_FILE, "memories", memories))
+
         omp_manifest: dict[str, Any] = {
             "protocol_version": PROTOCOL_VERSION,
             "origin": origin,
+            "origin_name": manifest.generator,
             "exported_at": stamp,
             "profiles": ["minimal"],
             "selection": "snapshot" if manifest.export_mode.value == "full" else "selection",
             "intent": "copy",
-            "media_types": media_types,
-            "version_comparator": "integer",
+            "media_types": sorted({m["media_type"] for m in memories}),
+            "files": files,
             EXT + "format": manifest.format,
             EXT + "generator": manifest.generator,
             EXT + "conformance_level": manifest.conformance_level.value,
             EXT + "counts": dict(sorted(counts.items())),
-            EXT + "memories": MEMORIES_FILE,
-            EXT + "checksums": CHECKSUMS_FILE,
-            EXT + "checksums_digest": sha256_hex(checksums),
             EXT + "body_schema_base": SCHEMA_BASE,
         }
         if manifest.spec_url:
@@ -230,19 +256,14 @@ class OMPAdapter:
             omp_manifest[EXT + "bundle_digest"] = manifest.bundle_digest
         if manifest.since is not None:
             omp_manifest[EXT + "since"] = format_timestamp(manifest.since)
-
-        out = os.fspath(out_dir)
-        os.makedirs(out, exist_ok=True)
-        _write(out, MEMORIES_FILE, lines)
-        _write(out, CHECKSUMS_FILE, checksums)
         _write(out, MANIFEST_FILE, (json.dumps(omp_manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8"))
         return OMPExportReport(
             out_dir=out,
             origin=origin,
             memories=len(memories),
-            tombstones=counts.get("tombstone", 0),
+            tombstones=len(tombstones),
             counts=counts,
-            checksums_digest=sha256_hex(checksums),
+            warnings=warnings,
         )
 
     @staticmethod
@@ -251,10 +272,10 @@ class OMPAdapter:
         *,
         manifest: MemManifest | None = None,
         origin: str | None = None,
-    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-        """The OMP memory objects of a bundle (tombstones first, then kinds in import
-        order, each in bundle line order) and a count per kind. Pure apart from reading
-        the bundle's files; the bundle — a folder, or a ZIP archive of one — is assumed
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
+        """The OMP memory objects of a bundle (kinds in import order, each in bundle line
+        order), its tombstone records (in bundle order) and a count per kind. Pure apart from
+        reading the bundle's files; the bundle — a folder, or a ZIP archive of one — is assumed
         valid (see :meth:`to_omp`)."""
         with open_bundle(bundle_dir) as folder:
             return OMPAdapter._memory_objects(folder, manifest=manifest, origin=origin)
@@ -265,22 +286,20 @@ class OMPAdapter:
         *,
         manifest: MemManifest | None,
         origin: str | None,
-    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
         root = os.fspath(bundle_dir)
         if manifest is None:
             with open(os.path.join(root, "manifest.json"), "rb") as fh:
                 manifest = from_wire(MemManifest, json.loads(fh.read()))
-        origin = origin or f"portable-memory:{manifest.generator}"
+        origin = origin or derived_origin(manifest.generator)
         fallback = format_timestamp(manifest.created_at)
         counts: dict[str, int] = {}
-        out: list[dict[str, Any]] = []
+        memories: list[dict[str, Any]] = []
 
-        # Tombstones first: a receiver that applies in order never resurrects.
-        tombstones = [from_wire(Tombstone, json.loads(line)) for line in _lines(os.path.join(root, "audit", "tombstones.jsonl"))]
-        for t in tombstones:
-            out.append(_tombstone_object(t))
-        if tombstones:
-            counts["tombstone"] = len(tombstones)
+        bundle_tombstones = [from_wire(Tombstone, json.loads(line)) for line in _lines(os.path.join(root, "audit", "tombstones.jsonl"))]
+        tombstones = [_foreign_tombstone(t, origin) or _tombstone_record(t) for t in bundle_tombstones]
+        if bundle_tombstones:
+            counts["tombstone"] = len(bundle_tombstones)
 
         # Decode every native kind once; the cross-record indexes need the whole set.
         records: list[tuple[str, Any, str, str]] = []   # kind, record, bundle line, key
@@ -293,7 +312,7 @@ class OMPAdapter:
 
         for kind, rec, line, key in records:
             restored = _restored_foreign(kind, line, origin)
-            out.append(restored if restored is not None else _memory_object(kind, rec, line, key, fallback, index))
+            memories.append(restored if restored is not None else _memory_object(kind, rec, line, key, fallback, index))
             counts[kind] = counts.get(kind, 0) + 1
 
         # Foreign kinds (passthrough streams) travel as opaque JSON memories.
@@ -304,42 +323,46 @@ class OMPAdapter:
                 continue
             kind = name[: -len(".jsonl")]
             for line in _lines(os.path.join(items_dir, name)):
-                out.append(_passthrough_object(kind, line, fallback))
+                memories.append(_passthrough_object(kind, line, fallback))
                 counts[kind] = counts.get(kind, 0) + 1
-        return out, counts
+        return _finish(memories), tombstones, counts
 
     # ── OMP → ``.mem`` ───────────────────────────────────────────────────────────────────
 
     @staticmethod
     def from_omp(
-        omp_dir: str | os.PathLike,
+        omp_path: str | os.PathLike,
         out_bundle: str | os.PathLike,
         *,
         generator: str | None = None,
     ) -> OMPImportReport:
-        """Read an OMP export under ``omp_dir`` and write it as the ``.mem`` bundle
-        ``out_bundle``. Memories with a Portable Memory ``body_schema`` come back as their
-        native records; everything else becomes an episode; tombstones apply first."""
-        root = os.fspath(omp_dir)
-        manifest = _read_json(os.path.join(root, MANIFEST_FILE)) or {}
-        if not isinstance(manifest, dict):
-            raise ValueError(f"{MANIFEST_FILE} is not a JSON object")
+        """Read the OMP export at ``omp_path`` and write it as the ``.mem`` bundle
+        ``out_bundle``. ``omp_path`` is a bundle directory, an inline export (one JSON file),
+        or a directory in the v0.6 layout. Memories with a Portable Memory ``body_schema``
+        come back as their native records; everything else becomes an episode; tombstones
+        apply first, and a memory they cover is not imported."""
+        export = _read_export(os.fspath(omp_path))
+        manifest = export.manifest
         origin = manifest.get("origin") if isinstance(manifest.get("origin"), str) else None
-        memories = _read_memories(root, manifest)
+        version = manifest.get("protocol_version")
         store = _FullStore(generator)
-        report = OMPImportReport(out_dir=os.fspath(out_bundle), origin=origin)
+        report = OMPImportReport(out_dir=os.fspath(out_bundle), origin=origin, form=export.form,
+                                 protocol_version=version if isinstance(version, str) else None)
 
-        # 1. Tombstones first (v0.6 §3.3.6 / spec §5).
-        for obj in memories:
-            if obj.get("tombstone") is True:
-                store.apply_tombstone(_tombstone_from_object(obj, origin))
-                report.tombstones += 1
+        # 1. Tombstones first (section 3.3.4).
+        covered: set[tuple[str | None, str, str | None]] = set()
+        for record in export.tombstones:
+            if not isinstance(record.get("identifier"), str) or not record["identifier"]:
+                report.warnings.append("tombstone without a string identifier skipped")
+                continue
+            store.apply_tombstone(_tombstone_from_record(record, origin))
+            rev = record.get("rev") if isinstance(record.get("rev"), str) and record["rev"] else None
+            covered.add((_origin_of(record, origin), record["identifier"], rev))
+            report.tombstones += 1
         gone = store.tombstoned_target_ids()
 
         # 2. Records: native when the body says so, otherwise an episode.
-        for obj in memories:
-            if obj.get("tombstone") is True:
-                continue
+        for obj in export.memories:
             if not isinstance(obj.get("identifier"), str) or not isinstance(obj.get("body"), str):
                 report.warnings.append("memory without a string identifier or body skipped")
                 continue
@@ -362,6 +385,10 @@ class OMPAdapter:
                 store.store_passthrough(kind, store.passthrough.get(kind, []) + [obj["body"]])
                 report.passthrough += 1
                 continue
+            key = (_origin_of(obj, origin), obj["identifier"])
+            rev = obj.get("rev") if isinstance(obj.get("rev"), str) and obj["rev"] else None
+            if (*key, None) in covered or (rev is not None and (*key, rev) in covered):
+                continue
             episode, ext = _episode_from_object(obj, origin, manifest)
             if episode.id in gone:
                 continue
@@ -370,6 +397,27 @@ class OMPAdapter:
 
         BundleExporter().export(store, out_bundle)
         return report
+
+
+def derived_origin(generator: str) -> str:
+    """``store:<uuid>`` derived from a bundle's generator, for a caller that names no store.
+    Two stores of the same product get the same value, which section 4.1 forbids, so a
+    caller with a real store id should pass that instead."""
+    return f"store:{uuid.uuid5(UUID_NAMESPACE, 'origin:' + generator)}"
+
+
+def omp_identifier(name: str) -> str:
+    """The OMP ``identifier`` for a Portable Memory name such as ``fact:fact_1``: the name
+    itself when it already is a lowercase UUID, else its version 5 UUID in
+    :data:`UUID_NAMESPACE`. The same name always gives the same identifier."""
+    return name if _is_lowercase_uuid(name) else str(uuid.uuid5(UUID_NAMESPACE, name))
+
+
+def _is_lowercase_uuid(text: str) -> bool:
+    try:
+        return str(uuid.UUID(text)) == text
+    except ValueError:
+        return False
 
 
 # ── Memory objects ───────────────────────────────────────────────────────────────────────
@@ -401,7 +449,8 @@ class _Index:
 
 
 def _memory_object(kind: str, rec: Any, line: str, key: str, fallback: str, index: _Index) -> dict[str, Any]:
-    """One Portable Memory record as an OMP v0.6 memory object."""
+    """One Portable Memory record as an OMP memory object, its identifier and link targets
+    still ``<kind>:<key>`` until :func:`_finish` turns them into UUIDs."""
     m: dict[str, Any] = {
         "identifier": _ident(kind, key),
         "protocol_version": PROTOCOL_VERSION,
@@ -431,15 +480,11 @@ def _memory_object(kind: str, rec: Any, line: str, key: str, fallback: str, inde
     provenance = _provenance(rec, m["created_at"])
     if provenance:
         m["provenance"] = provenance
-    evidence = _evidence(kind, rec)
-    if evidence:
-        m["evidence"] = evidence
-    links = _links(kind, rec, key, index)
+    links = (_links(kind, rec, key, index) or []) + (_evidence(kind, rec) or [])
     if links:
         m["links"] = links
 
     m["body"] = line
-    m["checksum"] = omp_checksum(m)
     return m
 
 
@@ -538,7 +583,8 @@ def _provenance(rec: Any, at: str) -> list[dict[str, str]] | None:
 
 
 def _evidence(kind: str, rec: Any) -> list[dict[str, str]] | None:
-    """What a fact or an edge rests on: its evidence episodes, related per ``claimClass``."""
+    """What a fact or an edge rests on: a ``supported_by`` link per evidence episode, with
+    the ``claimClass`` relation as ``portablememory.relation``."""
     refs: list[str] = []
     if kind == "fact":
         refs = [rec.episode_id]
@@ -547,7 +593,7 @@ def _evidence(kind: str, rec: Any) -> list[dict[str, str]] | None:
     if not refs:
         return None
     relation = _RELATION.get(getattr(rec, "claim_class", None) or "", "derived")
-    return [{"ref": _ident("episode", r), "relation": relation} for r in refs]
+    return [{"rel": "supported_by", "target": _ident("episode", r), EXT + "relation": relation} for r in refs]
 
 
 def _links(kind: str, rec: Any, key: str, index: _Index) -> list[dict[str, Any]] | None:
@@ -592,14 +638,13 @@ def _passthrough_object(kind: str, line: str, fallback: str) -> dict[str, Any]:
         "created_at": fallback,
         "body": line,
     }
-    m["checksum"] = omp_checksum(m)
     return m
 
 
 def _restored_foreign(kind: str, line: str, origin: str) -> dict[str, Any] | None:
     """An episode that came in through :meth:`OMPAdapter.from_omp` carries its original
-    OMP object under ``ext.omp``; it goes back out as that object (same ``origin`` +
-    ``identifier``, v0.6 I-8), with the body it has now."""
+    OMP object under ``ext.omp``; it goes back out as that object (same ``origin``,
+    ``identifier`` and ``rev``), with the body it has now."""
     if kind != "episode":
         return None
     obj = json.loads(line)
@@ -610,46 +655,151 @@ def _restored_foreign(kind: str, line: str, origin: str) -> dict[str, Any] | Non
     m["body"] = obj.get("details", "")
     if m.get("origin") == origin:
         del m["origin"]
+    m[_FOREIGN] = True
     return m
 
 
-def _tombstone_object(t: Tombstone) -> dict[str, Any]:
-    """A Portable Memory tombstone as the v0.6 U-10 tombstone object: the target's
-    identity, an empty body, who forgot it and when — nothing that restates content."""
+#: Marks a restored foreign memory for :func:`_finish`; never written.
+_FOREIGN = "\0foreign"
+
+
+def _finish(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Give every memory its v0.6.1 identity: a UUID ``identifier`` (the Portable Memory name
+    kept in ``portablememory.id``), link targets that name the same UUIDs, a ``checksum``
+    and a ``rev``.
+
+    A restored foreign memory keeps its own ``identifier``, ``checksum`` and ``rev`` when its
+    identifier already is a UUID; one imported from a v0.6 export gets a UUID now (and a
+    ``rev`` if it has none), its ``evidence`` becomes ``supported_by`` links, and only
+    targets inside the export are rewritten. A native memory's link to a record outside
+    the export says ``dangling``."""
+    exported = {m["identifier"] for m in memories}
+    out: list[dict[str, Any]] = []
+    for m in memories:
+        foreign = bool(m.pop(_FOREIGN, False))
+        old = m["identifier"]
+        m["identifier"] = omp_identifier(old)
+        if m["identifier"] != old:
+            m[EXT_ID] = old
+
+        links = list(m["links"]) if isinstance(m.get("links"), list) else []
+        for entry in m.pop("evidence", None) or []:
+            if not isinstance(entry, dict) or not isinstance(entry.get("ref"), str):
+                continue
+            link = {"rel": "supported_by", "target": entry["ref"]}
+            for key, value in entry.items():
+                if key != "ref":
+                    link[key if key == "dangling" else EXT + key] = value
+            links.append(link)
+        for link in links:
+            target = link.get("target") if isinstance(link, dict) else None
+            if not isinstance(target, str):
+                continue
+            mapped = omp_identifier(target)
+            if target in exported:
+                if mapped != target:
+                    link["target"], link["type"] = mapped, "memory"
+            elif not foreign and ":" in target and target.partition(":")[0] in _RECORD_TYPES:
+                link["target"], link["type"], link["dangling"] = mapped, "memory", True
+        if links:
+            m["links"] = links
+
+        # A foreign memory's checksum is its exporter's claim: kept as it came, recomputed
+        # only when the identifier it covers changed, never added.
+        if not foreign or (m["identifier"] != old and "checksum" in m):
+            m["checksum"] = omp_checksum(m)
+        if not isinstance(m.get("rev"), str) or not m["rev"]:
+            checksum = m["checksum"] if isinstance(m.get("checksum"), str) else omp_checksum(m)
+            m["rev"] = checksum.rpartition(":")[2][:16]
+        out.append(m)
+    return out
+
+
+def _tombstone_record(t: Tombstone) -> dict[str, Any]:
+    """A Portable Memory tombstone as an OMP tombstone record (section 3.3.4): the target's
+    identity, when it was forgotten and by whom. Nothing that restates content."""
+    name = _ident(t.target_kind, t.target_id)
     when = format_timestamp(t.deleted_at)
-    actor_type = t.actor.partition(":")[0] if ":" in t.actor else ("user" if t.actor in ("user", "owner") else "system")
-    m: dict[str, Any] = {
-        "identifier": _ident(t.target_kind, t.target_id),
-        "protocol_version": PROTOCOL_VERSION,
-        "media_type": _TEXT,
-        # The covered memory's own created_at is gone with it; the deletion instant is
-        # the one timestamp a tombstone can vouch for.
-        "created_at": when,
-        "tombstone": True,
+    r: dict[str, Any] = {
+        "identifier": omp_identifier(name),
+        EXT_ID: name,
         "forgotten_at": when,
-        "provenance": [{"id": t.actor, "kind": _CONTRIBUTOR_KIND.get(actor_type, "system"), "contribution": "forgot", "at": when}],
+        "provenance": [_forgetter(t.actor, when)],
         EXT + "tombstone_id": t.id,
         EXT + "op": t.op.value,
-        "body": "",
     }
-    if t.reason in _TOMBSTONE_REASONS:
-        m["reason"] = t.reason
-    elif t.reason:
-        m[EXT + "reason"] = t.reason
+    _put_reason(r, t.reason)
     derived = {k: v for k, v in _wire(t.derived).items() if v}
     if derived:
-        m[EXT + "derived"] = derived
-    m["checksum"] = omp_checksum(m)
-    return m
+        r[EXT + "derived"] = derived
+    return r
+
+
+def _foreign_tombstone(t: Tombstone, export_origin: str) -> dict[str, Any] | None:
+    """Another system's tombstone, restored under the identifier, origin and revision that
+    system gave it (see :func:`_pack_tombstone`). ``None`` for a native tombstone."""
+    packed = _unpack_tombstone(t.id)
+    if packed is None:
+        return None
+    r = {k: packed[k] for k in _PACKED if k in packed}
+    if r.get("origin") == export_origin:
+        del r["origin"]
+    _put_reason(r, t.reason)
+    return r
+
+
+def _forgetter(actor: str, when: str) -> dict[str, str]:
+    actor_type = actor.partition(":")[0] if ":" in actor else ("user" if actor in ("user", "owner") else "system")
+    return {"id": actor, "kind": _CONTRIBUTOR_KIND.get(actor_type, "system"), "contribution": "forgot", "at": when}
+
+
+def _put_reason(record: dict[str, Any], reason: str | None) -> None:
+    if reason in _TOMBSTONE_REASONS:
+        record["reason"] = reason
+    elif reason:
+        record[EXT + "reason"] = reason
+
+
+#: What a foreign tombstone keeps through a ``.mem`` bundle, exactly as it came.
+_PACKED = ("identifier", "origin", "rev", "checksum", "forgotten_at", "provenance")
+_PACK_MARKER = "omp1."
+
+
+def _pack_tombstone(record: dict[str, Any], origin: str | None) -> str:
+    """A Portable Memory tombstone names its target by a local id and has no field for
+    foreign data, so the identifier another system knows the memory by would be lost, and a
+    tombstone naming something nobody else has seen stops nothing there. The fields that
+    must survive travel in the tombstone's own ``id``: ``omp1.`` and the base64url (no
+    padding) of their canonical JSON."""
+    payload = {k: record[k] for k in _PACKED if k in record and k != "origin"}
+    if origin:
+        payload["origin"] = origin
+    data = base64.urlsafe_b64encode(canonical_json(payload).encode("utf-8")).rstrip(b"=")
+    return _PACK_MARKER + data.decode("ascii")
+
+
+def _unpack_tombstone(tid: str) -> dict[str, Any] | None:
+    if not tid.startswith(_PACK_MARKER):
+        return None
+    text = tid[len(_PACK_MARKER):]
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)))
+    except ValueError:
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("identifier"), str):
+        return None
+    return payload
 
 
 def omp_checksum(memory: dict[str, Any]) -> str:
-    """The v0.6 U-1 integrity hash: the UTF-8 bytes of ``identifier``, ``version`` (when
-    present), ``created_at``, ``updated_at`` (when present) and ``media_type``, each
-    followed by ``0x0A``, then the body bytes; ``sha256:<hex>``."""
+    """The section 1.2 integrity hash: the UTF-8 bytes of ``identifier``, ``version`` (when
+    present: a string as it is, a number in its shortest round-trip form), ``created_at``,
+    ``updated_at`` (when present) and ``media_type``, each followed by ``0x0A``, then the
+    body bytes; ``sha256:<hex>``."""
     parts = [memory["identifier"]]
     if "version" in memory:
-        parts.append(str(memory["version"]))
+        version = memory["version"]
+        parts.append(version if isinstance(version, str) else canonical_json(version))
     parts.append(memory["created_at"])
     if "updated_at" in memory:
         parts.append(memory["updated_at"])
@@ -727,6 +877,7 @@ def _episode_from_object(obj: dict[str, Any], origin: str | None, manifest: dict
         ("omp_path", obj.get("path")),
         ("omp_media_type", obj.get("media_type")),
         ("omp_protocol_version", obj.get("protocol_version")),
+        ("omp_rev", obj.get("rev")),
         ("omp_checksum", obj.get("checksum")),
         ("omp_exported_at", manifest.get("exported_at")),
     ):
@@ -769,14 +920,17 @@ def _episode_from_object(obj: dict[str, Any], origin: str | None, manifest: dict
 
 
 def _claim_of(obj: dict[str, Any], origin: str | None) -> tuple[str | None, str | None, list[str] | None]:
-    """RFC-0003 provenance from an OMP memory: the evidence ``relation`` picks the class,
+    """RFC-0003 provenance from an OMP memory: the relation of its ``supported_by`` links
+    (``portablememory.relation``, or a v0.6 evidence ``relation``) picks the class,
     the contributor list names who stands behind it; without either, the authorship is
-    unknown (v0.6 §3.1.5) and the fields stay unset."""
+    unknown (section 3.1) and the fields stay unset."""
     contributors = [p for p in obj.get("provenance", []) if isinstance(p, dict)] if isinstance(obj.get("provenance"), list) else []
     evidence = [e for e in obj.get("evidence", []) if isinstance(e, dict)] if isinstance(obj.get("evidence"), list) else []
     links = [l for l in obj.get("links", []) if isinstance(l, dict)] if isinstance(obj.get("links"), list) else []
+    relations = [e.get("relation") for e in evidence]
+    relations += [l.get(EXT + "relation", l.get("relation")) for l in links if l.get("rel") == "supported_by"]
 
-    claim = next((_CLAIM[e["relation"]] for e in evidence if e.get("relation") in _CLAIM), None)
+    claim = next((_CLAIM[r] for r in relations if r in _CLAIM), None)
     if claim is None and any(l.get("rel") == "derived_from" for l in links):
         claim = ClaimClass.MERGED
     humans = [p for p in contributors if p.get("kind") == "human"]
@@ -805,34 +959,61 @@ def _claim_of(obj: dict[str, Any], origin: str | None) -> tuple[str | None, str 
     return claim, principal, (merged or None)
 
 
-def _tombstone_from_object(obj: dict[str, Any], origin: str | None) -> Tombstone:
-    identifier = str(obj.get("identifier", ""))
-    kind, sep, rest = identifier.partition(":")
-    if sep and kind in _RECORD_TYPES:
-        target_kind, target_id = kind, rest
-    else:
-        target_kind, target_id = MemKind.EPISODE.value, _local_id(origin, identifier)
-    when = _ts(obj.get("forgotten_at")) or _ts(obj.get("created_at")) or datetime.fromtimestamp(0, tz=timezone.utc)
-    contributors = [p for p in obj.get("provenance", []) if isinstance(p, dict)] if isinstance(obj.get("provenance"), list) else []
+def _origin_of(obj: dict[str, Any], default: str | None) -> str | None:
+    """The origin a memory or tombstone names for itself, else the export's."""
+    own = obj.get("origin")
+    return own if isinstance(own, str) and own else default
+
+
+def _native_name(record: dict[str, Any]) -> tuple[str, str] | None:
+    """``(kind, id)`` when a tombstone covers a Portable Memory record: by
+    ``portablememory.id``, or by a v0.6 ``<kind>:<id>`` identifier."""
+    name = record.get(EXT_ID)
+    if not isinstance(name, str):
+        name = record.get("identifier")
+        if not isinstance(name, str) or _is_lowercase_uuid(name):
+            return None
+    kind, sep, rest = name.partition(":")
+    return (kind, rest) if sep and rest and kind in _RECORD_TYPES else None
+
+
+def _tombstone_from_record(record: dict[str, Any], origin: str | None) -> Tombstone:
+    """An OMP tombstone (a v0.6.1 record, or a v0.6 object flagged ``tombstone: true``) as
+    a Portable Memory tombstone. One for a foreign memory targets the episode that memory
+    becomes; one that names a ``rev`` targets that revision only, so it never deletes
+    another revision of the same memory."""
+    identifier: str = record["identifier"]
+    when = _ts(record.get("forgotten_at")) or _ts(record.get("created_at")) or datetime.fromtimestamp(0, tz=timezone.utc)
+    contributors = [p for p in record.get("provenance", []) if isinstance(p, dict)] if isinstance(record.get("provenance"), list) else []
     actor = next((p["id"] for p in contributors if isinstance(p.get("id"), str) and p["id"]), "omp")
-    op_raw = obj.get(EXT + "op")
+    op_raw = record.get(EXT + "op")
     try:
         op = TombstoneOp(op_raw) if isinstance(op_raw, str) else TombstoneOp.DELETE
     except ValueError:
         op = TombstoneOp.DELETE
-    reason = obj.get("reason") if isinstance(obj.get("reason"), str) else None
-    if reason is None and isinstance(obj.get(EXT + "reason"), str):
-        reason = obj[EXT + "reason"]
-    tid = obj.get(EXT + "tombstone_id")
-    if not isinstance(tid, str) or not tid:
-        tid = "omp_ts_" + sha256_hex_str(f"{origin or ''}\n{identifier}\n{format_timestamp(when)}")[:16]
+    reason = record.get("reason") if isinstance(record.get("reason"), str) else None
+    if reason is None and isinstance(record.get(EXT + "reason"), str):
+        reason = record[EXT + "reason"]
     derived = DerivedRefs()
-    kept = obj.get(EXT + "derived")
+    kept = record.get(EXT + "derived")
     if isinstance(kept, dict):
         try:
             derived = from_wire(DerivedRefs, kept)
         except (TypeError, ValueError):
             pass
+
+    native = _native_name(record)
+    if native is not None:
+        target_kind, target_id = native
+        tid = record.get(EXT + "tombstone_id")
+        if not isinstance(tid, str) or not tid:
+            tid = "omp_ts_" + sha256_hex_str(f"{origin or ''}\n{identifier}\n{format_timestamp(when)}")[:16]
+    else:
+        own_origin = _origin_of(record, origin)
+        rev = record.get("rev") if isinstance(record.get("rev"), str) and record["rev"] else None
+        target_kind = MemKind.EPISODE.value
+        target_id = _local_id(own_origin, identifier if rev is None else f"{identifier}\n{rev}")
+        tid = _pack_tombstone(record, own_origin)
     return Tombstone(id=tid, op=op, target_kind=target_kind, target_id=target_id,
                      deleted_at=when, actor=actor, derived=derived, reason=reason)
 
@@ -950,8 +1131,85 @@ def _listdir(path: str) -> list[str]:
         return []
 
 
+@dataclass
+class _Export:
+    manifest: dict[str, Any]
+    memories: list[dict[str, Any]]
+    tombstones: list[dict[str, Any]]
+    form: str
+
+
+def _read_export(path: str) -> _Export:
+    """An OMP export in any form this adapter reads: a v0.6.1 bundle (the manifest lists
+    its record files in ``files``), a v0.6.1 inline export (one JSON object holding
+    ``tombstones`` and ``memories``, as a file or as a directory's ``manifest.json``), or the
+    v0.6 layout (memory objects in one file, tombstones among them)."""
+    if os.path.isfile(path):
+        manifest = _object(_read_json(path), os.path.basename(path))
+        return _Export(manifest, _objects(manifest.get("memories", []), "memories"),
+                       _objects(manifest.get("tombstones", []), "tombstones"), "inline")
+    manifest_path = os.path.join(path, MANIFEST_FILE)
+    manifest = _object(_read_json(manifest_path), MANIFEST_FILE) if os.path.isfile(manifest_path) else {}
+    if "files" in manifest:
+        return _read_bundle(path, manifest)
+    if "memories" in manifest or "tombstones" in manifest:
+        return _Export(manifest, _objects(manifest.get("memories", []), "memories"),
+                       _objects(manifest.get("tombstones", []), "tombstones"), "inline")
+    objects = _read_memories(path, manifest)
+    return _Export(manifest, [o for o in objects if o.get("tombstone") is not True],
+                   [o for o in objects if o.get("tombstone") is True], "v0.6")
+
+
+def _read_bundle(root: str, manifest: dict[str, Any]) -> _Export:
+    """The records of a v0.6.1 bundle, every listed file's count and checksum checked."""
+    export = _Export(manifest, [], [], "bundle")
+    entries = manifest["files"]
+    if not isinstance(entries, list):
+        raise ValueError(f"{MANIFEST_FILE}: files is not a list")
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            raise ValueError(f"{MANIFEST_FILE}: a files entry has no path")
+        kind, name = entry.get("kind"), entry["path"]
+        if kind not in ("memories", "tombstones"):
+            continue   # ``references`` hold bodies, read through each memory's ``body_uri``
+        full = BundlePath.safe_path(name, root)
+        if full is None:
+            raise ValueError(f"the manifest names a file outside the export: {name}")
+        data = _read_bytes(full)
+        if data is None:
+            raise ValueError(f"the manifest lists {name}, which is not in the export")
+        checksum = entry.get("checksum")
+        if isinstance(checksum, str) and checksum.startswith("sha256:") and checksum != "sha256:" + sha256_hex(data):
+            raise ValueError(f"checksum mismatch for {name}: the OMP export is corrupt")
+        records = _objects([json.loads(s) for s in (raw.strip() for raw in data.decode("utf-8").split("\n")) if s], name)
+        count = entry.get("count")
+        if isinstance(count, int) and not isinstance(count, bool) and count != len(records):
+            raise ValueError(f"{name} holds {len(records)} records, the manifest says {count}")
+        (export.memories if kind == "memories" else export.tombstones).extend(records)
+    return export
+
+
+def _object(value: Any, name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} is not a JSON object")
+    return value
+
+
+def _objects(values: Any, name: str) -> list[dict[str, Any]]:
+    if not isinstance(values, list) or not all(isinstance(o, dict) for o in values):
+        raise ValueError(f"{name}: expected JSON objects")
+    return values
+
+
+def _write_records(root: str, name: str, kind: str, records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Write records as JSON Lines (canonical JSON) and return their ``files`` entry."""
+    data = "".join(canonical_json(r) + "\n" for r in records).encode("utf-8")
+    _write(root, name, data)
+    return {"path": name, "kind": kind, "count": len(records), "checksum": "sha256:" + sha256_hex(data)}
+
+
 def _read_memories(root: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    """The memory objects of an OMP export: the file the manifest names, else the first of
+    """The memory objects of a v0.6 export: the file the manifest names, else the first of
     the conventional names. JSON Lines or a JSON array (bare, or under ``memories``).
     ``CHECKSUMS``, when present, must match."""
     declared = manifest.get(EXT + "memories")
