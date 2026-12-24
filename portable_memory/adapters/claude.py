@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 
@@ -39,6 +40,7 @@ class ClaudeAdapter:
             ep = _map_file(path, content)
             if ep is not None:
                 episodes.append(ep)
+        _separate_shared_ids(episodes)
         return episodes
 
 
@@ -113,6 +115,23 @@ def _map_file(path: str, content: str) -> PortableEpisode | None:
         claim_class=ClaimClass.ASSERTED,
         asserted_by="agent:claude",
     )
+
+
+def _separate_shared_ids(episodes: list[PortableEpisode]) -> None:
+    """Use the file path as the id of files that would otherwise share one.
+
+    Every project directory has a ``MEMORY.md``, and a store keeps one episode per id. Repeats
+    because a path can equal the id of another file (``a.md`` next to ``sub/a.md``).
+    """
+    while True:
+        counts = Counter(ep.id for ep in episodes)
+        shared = [(ep, path_id) for ep in episodes
+                  if counts[ep.id] > 1 and ep.source_id
+                  and (path_id := ep.source_id.removesuffix(".md")) != ep.id]
+        if not shared:
+            return
+        for ep, path_id in shared:
+            ep.id = path_id
 
 
 def _split_frontmatter(content: str) -> tuple[dict[str, str], str]:

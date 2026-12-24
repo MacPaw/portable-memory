@@ -53,6 +53,10 @@ independent of the on-disk **format** version (`format` in the manifest).
 - **Importing a bundle whose manifest lacks required fields raised a bare `TypeError`**, which
   `mem render` and `mem push` printed as a traceback. `BundleImporter` now raises a `ValueError`
   that carries the same diagnosis, and the command exits 2 with the message.
+- **`mem ingest --from claude` lost files that share a name.** The episode id was only the
+  frontmatter `name` or the file name, so the `MEMORY.md` of two project directories became one
+  episode in the bundle. `ClaudeAdapter` now uses the file path as the id of files that would
+  share one (`app/memory/MEMORY`); every other id is unchanged.
 
 ### Specification
 
