@@ -116,6 +116,12 @@ class MemLimits:
     accidental multi-gigabyte file from exhausting memory."""
     #: Maximum bytes for any single bundle file (default 256 MiB). Tunable by adopters.
     max_file_bytes = 256 * 1024 * 1024
+    #: A bundle packed as a ZIP archive is unpacked before it is read. These two bound that:
+    #: how many entries an archive may have (default 10,000 — a bundle has a few dozen files),
+    #: and how many bytes its entries may add up to, packed and again unpacked (default
+    #: 1 GiB). Every entry is held to ``max_file_bytes`` as well. Tunable by adopters.
+    max_archive_entries = 10_000
+    max_archive_bytes = 1024 * 1024 * 1024
 
     @staticmethod
     def file_size(path: str | os.PathLike) -> int | None:

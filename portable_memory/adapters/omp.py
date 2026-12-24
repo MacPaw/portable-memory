@@ -67,6 +67,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
+from .._archive import open_bundle
 from .._codec import canonical_json, format_timestamp, from_wire, parse_timestamp, to_line
 from ..exporter import BundleExporter
 from ..format import IMPORT_ORDER, BundlePath, MemKind, MemLimits, MemManifest
@@ -193,13 +194,25 @@ class OMPAdapter:
         origin: str | None = None,
         exported_at: datetime | None = None,
     ) -> OMPExportReport:
-        """Write the bundle at ``bundle_dir`` as an OMP export (bundle form) under ``out_dir``.
+        """Write the bundle at ``bundle_dir`` — a bundle folder, or a ZIP archive of one — as
+        an OMP export (bundle form) under ``out_dir``.
 
         ``origin`` names the exporting store, OMP's half of a memory's global key: pass the
         store's own ``store:<uuid>``. Without one, it is derived from the bundle's generator
         (:func:`derived_origin`) and the report carries a warning. ``exported_at`` defaults to
         the bundle's own ``createdAt``, so the same bundle always gives the same export.
         """
+        with open_bundle(bundle_dir) as folder:
+            return OMPAdapter._to_omp(folder, out_dir, origin=origin, exported_at=exported_at)
+
+    @staticmethod
+    def _to_omp(
+        bundle_dir: str,
+        out_dir: str | os.PathLike,
+        *,
+        origin: str | None,
+        exported_at: datetime | None,
+    ) -> OMPExportReport:
         root = os.fspath(bundle_dir)
         result = BundleValidator().validate(root)
         if not result.ok or result.manifest is None:
@@ -212,7 +225,7 @@ class OMPAdapter:
                             "pass the store's own origin so two stores of one product do not collide")
         stamp = format_timestamp(exported_at or manifest.created_at)
 
-        memories, tombstones, counts = OMPAdapter.memory_objects(root, manifest=manifest, origin=origin)
+        memories, tombstones, counts = OMPAdapter._memory_objects(root, manifest=manifest, origin=origin)
         out = os.fspath(out_dir)
         os.makedirs(out, exist_ok=True)
         files: list[dict[str, Any]] = []
@@ -262,7 +275,18 @@ class OMPAdapter:
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
         """The OMP memory objects of a bundle (kinds in import order, each in bundle line
         order), its tombstone records (in bundle order) and a count per kind. Pure apart from
-        reading the bundle's files; the bundle is assumed valid (see :meth:`to_omp`)."""
+        reading the bundle's files; the bundle — a folder, or a ZIP archive of one — is assumed
+        valid (see :meth:`to_omp`)."""
+        with open_bundle(bundle_dir) as folder:
+            return OMPAdapter._memory_objects(folder, manifest=manifest, origin=origin)
+
+    @staticmethod
+    def _memory_objects(
+        bundle_dir: str,
+        *,
+        manifest: MemManifest | None,
+        origin: str | None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
         root = os.fspath(bundle_dir)
         if manifest is None:
             with open(os.path.join(root, "manifest.json"), "rb") as fh:

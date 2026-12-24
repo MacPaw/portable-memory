@@ -25,6 +25,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Iterable, Sequence
 
+from ._archive import open_bundle
 from ._codec import from_wire, to_line
 from ._manifest_diagnostics import manifest_error
 from .format import BundlePath, MemKind, MemLimits, MemManifest
@@ -120,13 +121,29 @@ class BundleImporter:
         dry_run: bool = False,
         trusted_keys: Sequence[PortableVerifyingKey] = (),
     ) -> MemImportReport:
-        """Import a bundle.
+        """Import a bundle — a bundle folder, or a ZIP archive of one.
 
         When ``trusted_keys`` is non-empty the bundle MUST carry a valid ``manifest.sig``
         signed by one of those keys (authenticity, spec §1.2); otherwise import raises.
         An empty sequence skips signature checking (integrity via checksums still always
         runs).
+
+        An archive is unpacked into a private temporary folder for the length of the call
+        (see ``_archive.py``); one that cannot be unpacked safely raises
+        :class:`MemArchiveError` before the store is touched.
         """
+        with open_bundle(dir) as folder:
+            return self._import_folder(store, folder, reembed, dry_run, trusted_keys)
+
+    def _import_folder(
+        self,
+        store: PortableMemoryStore,
+        dir: str | os.PathLike,
+        reembed: bool,
+        dry_run: bool,
+        trusted_keys: Sequence[PortableVerifyingKey],
+    ) -> MemImportReport:
+        """Import the bundle folder ``dir``."""
         bundle_dir = os.fspath(dir)
 
         # 1. Manifest + authenticity + integrity.

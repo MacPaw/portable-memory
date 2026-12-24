@@ -380,7 +380,8 @@ class Mem0Writer:
         include_facts: bool = False,
         platform: bool = False,
     ) -> Mem0PushReport:
-        """Import a ``.mem`` bundle directory and push its records to ``client``."""
+        """Import a ``.mem`` bundle — a folder, or a ZIP archive of one — and push its
+        records to ``client``."""
         store = _BundlePushStore()
         BundleImporter().import_bundle(store, bundle_dir, reembed=False)
         return Mem0Writer.write_store(

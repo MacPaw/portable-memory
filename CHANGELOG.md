@@ -15,9 +15,30 @@ independent of the on-disk **format** version (`format` in the manifest).
   vendor-kind record, one tombstone): the suite runs the script with site-packages disabled,
   compares it to the fixture byte for byte, and validates, imports and re-exports it; the Swift
   suite does the same with the fixture. Linked from `IMPLEMENTATIONS.md` and `CONTRIBUTING.md`.
+- **A bundle packed as a ZIP archive is read wherever a bundle folder is.** Spec §1 lets a
+  bundle be "packaged as a single archive" without naming the format, and the SDK read folders
+  only: `mem validate bundle.zip` answered `manifest.json missing`. A path that names a file is
+  now read as a ZIP archive by `BundleValidator.validate`, `BundleImporter.import_bundle`,
+  `OMPAdapter.to_omp` and `Mem0Writer.write_bundle`, and so by `mem validate`, `inspect`,
+  `render`, `push` and `export`. The bundle may sit at the archive's top level or in its single
+  top-level folder (what macOS adds beside it is ignored). The archive is unpacked into a
+  private temporary folder for the length of the call and read from there by the unchanged
+  readers. It is refused — a `MemArchiveError` (a `ValueError`) from the importer, a single
+  issue from the validator, each saying why — when it has more than
+  `MemLimits.max_archive_entries` entries (10,000), an entry above `MemLimits.max_file_bytes`,
+  more than `MemLimits.max_archive_bytes` in total (1 GiB), a path that could leave the folder
+  (`..`, absolute, backslash, drive letter), a symbolic link, the same path twice, an encrypted
+  entry, or a compression method other than stored or deflate; an entry that unpacks to more
+  than it declares is stopped there. The Swift SDK reads the same archives and refuses them in
+  the same words. Reading only: exporters still write folders. The specification is unchanged —
+  naming an archive format in it is a matter for an RFC.
 
 ### Changed
 
+- **A path that names a file is no longer reported as `manifest.json missing`.** It is read as a
+  ZIP archive (above). For a file that is not one, the validator's issue is `not a bundle: the
+  path is a file, and it is not a ZIP archive`, and `BundleImporter` raises `MemArchiveError`
+  where it raised `MemImportError`. A path that does not exist is reported as before.
 - **The Open Memory Protocol adapter follows editors' draft v0.6.1** (was v0.6). `to_omp`
   writes the bundle form: `manifest.json` lists its record files in `files` (path, kind, count,
   `sha256` checksum), tombstones go to their own `tombstones.jsonl` as tombstone records

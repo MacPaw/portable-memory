@@ -13,6 +13,9 @@ Zero dependencies, works on the memory you can already get out of an assistant t
     mem validate my-memory.mem              # checksums, structure, no injected files
     mem inspect  my-memory.mem              # manifest summary
 
+Wherever a command reads a bundle, it takes the bundle folder or a ZIP archive of it
+(``mem validate my-memory.zip``); the archive is unpacked to a temporary folder for the run.
+
 Exit codes: 0 ok · 1 validation failed · 2 usage / input error.
 """
 from __future__ import annotations
@@ -40,6 +43,7 @@ from .validator import BundleValidator
 
 _FORMATS = ("transfer", "openai", "claude", "mem0", "omp")
 _EXPORT_TARGETS = ("omp",)
+_BUNDLE_HELP = "bundle folder, or a ZIP archive of one"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -252,20 +256,20 @@ def _parser() -> argparse.ArgumentParser:
     export = sub.add_parser("export", help=".mem bundle → another system's export format")
     export.add_argument("--to", dest="target", required=True, choices=_EXPORT_TARGETS,
                         help="omp (Open Memory Protocol v0.6.1 export directory)")
-    export.add_argument("bundle")
+    export.add_argument("bundle", help=_BUNDLE_HELP)
     export.add_argument("--out", required=True, help="directory to write")
     export.add_argument("--origin", help="OMP origin of the export, store:<uuid> (default: derived from the generator)")
     export.set_defaults(func=_cmd_export)
 
     render = sub.add_parser("render", help=".mem bundle → paste-ready memory text")
-    render.add_argument("bundle")
+    render.add_argument("bundle", help=_BUNDLE_HELP)
     render.add_argument("--fence", action="store_true", help="wrap in a ``` code fence")
     render.add_argument("--group", action="store_true", help="group entries under ## section headers")
     render.set_defaults(func=_cmd_render)
 
     push = sub.add_parser("push", help=".mem bundle → external memory store")
     push.add_argument("--to", dest="target", required=True, choices=("mem0",), help="target store (mem0)")
-    push.add_argument("bundle", help="bundle directory to push")
+    push.add_argument("bundle", help=_BUNDLE_HELP)
     push.add_argument("--user-id", help="override mem0 user_id for pushed records")
     push.add_argument("--agent-id", help="override mem0 agent_id for pushed records")
     push.add_argument("--include-facts", action="store_true", help="also push PortableFact rows as text")
@@ -273,11 +277,11 @@ def _parser() -> argparse.ArgumentParser:
     push.set_defaults(func=_cmd_push)
 
     validate = sub.add_parser("validate", help="verify a bundle's integrity (L0)")
-    validate.add_argument("bundle")
+    validate.add_argument("bundle", help=_BUNDLE_HELP)
     validate.set_defaults(func=_cmd_validate)
 
     inspect = sub.add_parser("inspect", help="show a bundle's manifest")
-    inspect.add_argument("bundle")
+    inspect.add_argument("bundle", help=_BUNDLE_HELP)
     inspect.set_defaults(func=_cmd_inspect)
     return p
 
