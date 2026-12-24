@@ -68,6 +68,20 @@ def test_ingest_openai_and_claude_dir(tmp_path, capsys):
     assert "2 episodes" in capsys.readouterr().out
 
 
+def test_ingest_claude_dir_keeps_files_with_the_same_name(tmp_path, capsys):
+    for project in ("app", "site"):
+        mem = tmp_path / "projects" / project / "memory"
+        mem.mkdir(parents=True)
+        (mem / "MEMORY.md").write_text(f"# {project} index\n", encoding="utf-8")
+    out = tmp_path / "c.mem"
+    assert main(["ingest", "--from", "claude", str(tmp_path / "projects"), "--out", str(out)]) == 0
+    assert "2 episodes" in capsys.readouterr().out
+
+    assert main(["inspect", str(out)]) == 0
+    o = capsys.readouterr().out
+    assert "episode: 2" in o and "integrity:   OK" in o
+
+
 def test_validate_detects_tampering(tmp_path, capsys):
     out = tmp_path / "t.mem"
     src = tmp_path / "e.txt"
