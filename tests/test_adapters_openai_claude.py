@@ -113,6 +113,33 @@ def test_claude_accepts_tuples_and_dict():
     assert len(from_dict) == 1 and from_dict[0].id == "b"
 
 
+def test_claude_files_sharing_a_name_keep_distinct_ids():
+    eps = ClaudeAdapter.parse_episodes([
+        ("app/memory/MEMORY.md", "# app index"),
+        ("app/memory/testing.md", "---\nname: testing\n---\nUse pytest.\n"),
+        ("site/memory/MEMORY.md", "# site index"),
+        ("site/memory/tests.md", "---\nname: testing\n---\nUse vitest.\n"),
+        ("site/memory/deploy.md", "Deploys on Friday."),
+    ])
+    assert {e.id: e.details for e in eps} == {
+        "app/memory/MEMORY": "# app index",
+        "app/memory/testing": "Use pytest.",
+        "site/memory/MEMORY": "# site index",
+        "site/memory/tests": "Use vitest.",
+        "deploy": "Deploys on Friday.",  # no clash, id unchanged
+    }
+
+
+def test_claude_path_id_does_not_clash_with_another_file():
+    # "a" and "b" share a name; the path id "a" is also the default id of "sub/a.md".
+    eps = ClaudeAdapter.parse_episodes([
+        ("a.md", "---\nname: testing\n---\none\n"),
+        ("b.md", "---\nname: testing\n---\ntwo\n"),
+        ("sub/a.md", "three"),
+    ])
+    assert {e.id: e.details for e in eps} == {"a": "one", "b": "two", "sub/a": "three"}
+
+
 def test_claude_no_frontmatter():
     eps = ClaudeAdapter.parse_episodes([{"path": "notes.md", "content": "Just a plain note."}])
     assert eps[0].details == "Just a plain note."
